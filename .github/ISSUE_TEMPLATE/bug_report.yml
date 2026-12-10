@@ -29,7 +29,7 @@ body:
   - type: textarea
     id: doctor
     attributes:
-      label: Output of `node dist/index.js doctor`
+      label: Output of `npx -y seo-probe-mcp doctor`
       render: text
   - type: input
     id: client

@@ -6,7 +6,7 @@ Thank you for your help. This file tells you how to report a problem and how to 
 
 1. Search the [open issues](https://github.com/ahmetkorkmaz3/seo-probe-mcp/issues) first.
 2. Open a new issue with the bug template.
-3. Give the output of `node dist/index.js doctor`, the tool name, the arguments, and the result.
+3. Give the output of `npx -y seo-probe-mcp doctor`, the tool name, the arguments, and the result.
 
 Do not put an API key, an access token, or real Search Console data in an issue. Use `example.com` URLs.
 

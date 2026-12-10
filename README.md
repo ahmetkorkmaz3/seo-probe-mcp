@@ -1,5 +1,6 @@
 # seo-probe-mcp
 
+[![npm](https://img.shields.io/npm/v/seo-probe-mcp)](https://www.npmjs.com/package/seo-probe-mcp)
 [![CI](https://github.com/ahmetkorkmaz3/seo-probe-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmetkorkmaz3/seo-probe-mcp/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.19-339933)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -42,29 +43,18 @@ A 404 page, a `noindex` tag, an absent sitemap, or a site with no field data is 
 
 ## Quick start
 
-The package is not on npm yet. Build it from the source.
-
-1. Get the code and build it.
+1. Examine the setup of your machine.
 
    ```bash
-   git clone https://github.com/ahmetkorkmaz3/seo-probe-mcp.git
-   cd seo-probe-mcp
-   npm ci
-   npm run build
-   ```
-
-2. Examine the setup of your machine.
-
-   ```bash
-   node dist/index.js doctor
+   npx -y seo-probe-mcp doctor
    ```
 
    The command shows which tools work now and which tools need a key, credentials or Chrome.
 
-3. Add the server to your MCP client. For Claude Code:
+2. Add the server to your MCP client. For Claude Code:
 
    ```bash
-   claude mcp add seo-probe -- node /absolute/path/to/seo-probe-mcp/dist/index.js
+   claude mcp add seo-probe -- npx -y seo-probe-mcp
    ```
 
    For a client that uses a JSON file (`.mcp.json`, Claude Desktop, Cursor):
@@ -73,8 +63,8 @@ The package is not on npm yet. Build it from the source.
    {
      "mcpServers": {
        "seo-probe": {
-         "command": "node",
-         "args": ["/absolute/path/to/seo-probe-mcp/dist/index.js"],
+         "command": "npx",
+         "args": ["-y", "seo-probe-mcp"],
          "env": {
            "SEO_PROBE_GOOGLE_API_KEY": "your-key"
          }
@@ -83,7 +73,11 @@ The package is not on npm yet. Build it from the source.
    }
    ```
 
-4. Ask the agent: "Audit https://example.com/ with seo-probe."
+3. Ask the agent: "Audit https://example.com/ with seo-probe."
+
+The server is also in the [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.ahmetkorkmaz3/seo-probe-mcp) as `io.github.ahmetkorkmaz3/seo-probe-mcp`.
+
+To build the server from the source, read [Development](#development).
 
 Set the tool time limit of your client to 180 seconds or more. See [Limits](#limits).
 
@@ -230,7 +224,10 @@ A tool error has a code, a message, a likely cause, a `retryable` flag, and one 
 ## Development
 
 ```bash
+git clone https://github.com/ahmetkorkmaz3/seo-probe-mcp.git
+cd seo-probe-mcp
 npm ci
+npm run build          # makes dist/index.js
 npm test              # unit and integration tests, no network
 npm run test:e2e      # builds, then runs the stdio test and a real Lighthouse run (needs Chrome)
 npm run typecheck
