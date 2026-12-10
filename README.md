@@ -4,6 +4,7 @@
 [![CI](https://github.com/ahmetkorkmaz3/seo-probe-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ahmetkorkmaz3/seo-probe-mcp/actions/workflows/ci.yml)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D22.19-339933)](package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Glama](https://glama.ai/mcp/servers/ahmetkorkmaz3/seo-probe-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ahmetkorkmaz3/seo-probe-mcp)
 
 An MCP server that lets AI agents examine the SEO state of a website: on-page signals, indexability, robots.txt, sitemaps, Lighthouse, PageSpeed Insights, Core Web Vitals field data, and Google Search Console.
 
