@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { gunzipIfNeeded, parseSitemap } from '../../src/seo/sitemap.js';
+import { gunzipCapped, parseSitemap } from '../../src/seo/sitemap.js';
 
 const fixture = (name: string) =>
   readFileSync(path.resolve(import.meta.dirname, '../fixtures/sitemaps', name), 'utf8');
@@ -109,19 +109,78 @@ describe('parseSitemap', () => {
   });
 });
 
-describe('gunzipIfNeeded', () => {
-  it('unpacks a gzip body', () => {
+describe('parseSitemap on a very large file', () => {
+  const entry = '<url><loc>https://www.example.com/a</loc></url>';
+
+  it('reads the first 50,000 entries and says that it cut the file', () => {
+    const parsed = parseSitemap(`<urlset>${entry.repeat(50_001)}</urlset>`);
+    expect(parsed).toMatchObject({ kind: 'urlset', cut: 'entries' });
+    if (parsed.kind === 'urlset') expect(parsed.urls).toHaveLength(50_000);
+  });
+
+  it('does not cut a file with 50,000 entries', () => {
+    const parsed = parseSitemap(`<urlset>${entry.repeat(50_000)}</urlset>`);
+    expect(parsed).not.toHaveProperty('cut');
+    if (parsed.kind === 'urlset') expect(parsed.urls).toHaveLength(50_000);
+  });
+
+  it('cuts a sitemap index with a namespace prefix at the same limit', () => {
+    const child = '<sm:sitemap><sm:loc>https://www.example.com/s.xml</sm:loc></sm:sitemap>';
+    const parsed = parseSitemap(
+      `<?xml version="1.0"?><sm:sitemapindex xmlns:sm="http://www.sitemaps.org/schemas/sitemap/0.9">${child.repeat(50_010)}</sm:sitemapindex>`,
+    );
+    expect(parsed).toMatchObject({ kind: 'index', cut: 'entries' });
+    if (parsed.kind === 'index') expect(parsed.sitemaps).toHaveLength(50_000);
+  });
+
+  it('cuts a file that has more than 1,000,000 tags', () => {
+    const junk = '<x/>'.repeat(1_200_000);
+    const parsed = parseSitemap(
+      `<urlset>${entry}<url><loc>https://www.example.com/b</loc>${junk}</url></urlset>`,
+    );
+    expect(parsed).toMatchObject({ kind: 'urlset', cut: 'tags' });
+    if (parsed.kind === 'urlset')
+      expect(parsed.urls.map((url) => url.loc)).toEqual(['https://www.example.com/a']);
+  });
+});
+
+describe('gunzipCapped', () => {
+  it('unpacks a gzip body', async () => {
     const xml = fixture('urlset.xml');
-    expect(gunzipIfNeeded(gzipSync(Buffer.from(xml))).toString('utf8')).toBe(xml);
+    const out = await gunzipCapped(gzipSync(Buffer.from(xml)), 1_000_000);
+    expect(out.body.toString('utf8')).toBe(xml);
+    expect(out.truncated).toBe(false);
   });
 
-  it('returns a plain body unchanged', () => {
+  it('returns a plain body unchanged', async () => {
     const body = Buffer.from('<urlset></urlset>');
-    expect(gunzipIfNeeded(body)).toBe(body);
+    const out = await gunzipCapped(body, 1000);
+    expect(out.body).toBe(body);
+    expect(out.truncated).toBe(false);
   });
 
-  it('throws when the unpacked body is larger than the limit', () => {
-    const packed = gzipSync(Buffer.alloc(200_000, 0x61));
-    expect(() => gunzipIfNeeded(packed, 10_000)).toThrow();
+  it('gives the first part when the unpacked body is larger than the cap', async () => {
+    const packed = gzipSync(Buffer.alloc(3_000_000, 0x61));
+    const out = await gunzipCapped(packed, 100_000);
+    expect(out.truncated).toBe(true);
+    expect(out.body.length).toBe(100_000);
+  });
+
+  it('gives the part that it can unpack when the gzip data is not complete', async () => {
+    const xml = Array.from(
+      { length: 20_000 },
+      (_, i) => `<url><loc>https://www.example.com/${i}</loc></url>`,
+    ).join('');
+    const packed = gzipSync(Buffer.from(xml));
+    const out = await gunzipCapped(packed.subarray(0, Math.floor(packed.length / 2)), 10_000_000);
+    expect(out.truncated).toBe(true);
+    expect(out.body.length).toBeGreaterThan(1000);
+    expect(xml.startsWith(out.body.toString('utf8'))).toBe(true);
+  });
+
+  it('throws when the data after the gzip mark is not gzip', async () => {
+    await expect(
+      gunzipCapped(Buffer.from([0x1f, 0x8b, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), 1000),
+    ).rejects.toThrow();
   });
 });

@@ -1,5 +1,6 @@
 import type { PageSignals } from './html.js';
 import type { Indexability } from './indexability.js';
+import { comparableUrl } from './url.js';
 
 export interface Issue {
   code: string;
@@ -19,6 +20,11 @@ const TITLE_SOFT_LIMIT = 60;
 const DESCRIPTION_SOFT_LIMIT = 160;
 
 const REASON_ISSUES: Record<string, Omit<Issue, 'code'>> = {
+  robots_txt_unavailable: {
+    severity: 'error',
+    message:
+      'The robots.txt file gave a server error or the status 429. Google reads this as a block of the full site.',
+  },
   blocked_by_robots_txt: {
     severity: 'warning',
     message: 'The robots.txt file does not let Googlebot crawl this URL.',
@@ -27,18 +33,6 @@ const REASON_ISSUES: Record<string, Omit<Issue, 'code'>> = {
   noindex_header: { severity: 'warning', message: 'The X-Robots-Tag response header has noindex.' },
   canonical_elsewhere: { severity: 'warning', message: 'The canonical link points to a different URL.' },
 };
-
-function sameUrl(a: string, b: string): boolean {
-  try {
-    const left = new URL(a);
-    const right = new URL(b);
-    left.hash = '';
-    right.hash = '';
-    return left.href === right.href;
-  } catch {
-    return a === b;
-  }
-}
 
 /** Turns indexability reasons into issues. A `status_<code>` reason becomes an error. */
 export function reasonIssues(reasons: string[]): Issue[] {
@@ -114,8 +108,10 @@ export function pageIssues(signals: PageSignals, ctx: IssueContext): Issue[] {
   if (signals.lang === null) add('lang_missing', 'info', 'The html element has no lang attribute.');
   if (signals.viewport === null) add('viewport_missing', 'warning', 'The page has no viewport meta tag.');
 
-  if (signals.hreflang.length > 0) {
-    if (!signals.hreflang.some((entry) => sameUrl(entry.href, ctx.finalUrl))) {
+  // When the page has more links than the parser kept, an absent entry proves nothing.
+  if (signals.hreflang.length > 0 && signals.hreflang_count <= signals.hreflang.length) {
+    const self = comparableUrl(ctx.finalUrl);
+    if (!signals.hreflang.some((entry) => comparableUrl(entry.href) === self)) {
       add('hreflang_no_self', 'warning', 'The hreflang links do not include this page.');
     }
     if (!signals.hreflang.some((entry) => entry.lang.toLowerCase() === 'x-default')) {

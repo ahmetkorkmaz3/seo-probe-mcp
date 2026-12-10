@@ -15,7 +15,7 @@ Status: v0.1 implemented (2026-12-10). Read `docs/superpowers/specs/2026-12-10-s
 2. **Tool descriptions and schemas are product design.** Write them so a model selects the right tool and fills the parameters correctly on the first try. Treat a change to them like a UI change.
 3. **A finding is a result, not an error.** A 404 page, a `noindex` tag, an absent sitemap, and a site with no field data are results. A `ToolError` is for a call that did not work.
 4. **Structured errors.** Each `ToolError` has `code`, `message`, `likelyCause`, `retryable`, and one or more `nextActions`.
-5. **Each fetch has limits.** Each fetch goes through `src/net/guard.ts`, has a time limit, and has a size cap. Each list in a result has a cap and a `truncated` flag.
+5. **Each fetch has limits.** Each fetch goes through `src/net/guard.ts`, has a time limit, and has a size cap. Each list in a result has a cap. Give a count or a `truncated` flag when a cut list can cause a false conclusion.
 6. **Small scope.** The server has no crawler, no storage, and no config file. Ask before you add one.
 
 ## Hard rules for agents that work in this repository
@@ -25,6 +25,8 @@ Status: v0.1 implemented (2026-12-10). Read `docs/superpowers/specs/2026-12-10-s
 - Never add a real API key, real Search Console data, or the host of a real company to code, tests, fixtures, or docs. Use `example.com` and `.test` hosts.
 - Never call `fetch` directly for a URL from a tool argument. Use `deps.http`, which applies the network guard to each redirect hop.
 - Do not loosen a guard or a cap to make a test pass. Fix the test or ask.
+- Read a page with `scanHtml` from `src/seo/html-scan.ts`. Do not add a parser that makes a tree. A hostile page makes such a parser slow.
+- A URL from the content of a site must not reach a loopback address when the call started with a public URL. Pass the `loopback` option to each fetch of such a URL, as `src/tools/sitemap.ts` does.
 - Unit and integration tests must not use the network. Use `startSite` from `test/helpers/site.ts`.
 
 ## Tech and versions
@@ -36,7 +38,7 @@ Pin exact versions in `package.json` (no `^` and no `~`). Examine the registry b
 | Node.js | `>=22.19` in engines, 22.19 and 26 in CI |
 | `@modelcontextprotocol/server` | 2.5.0 (SDK v2, not `@modelcontextprotocol/sdk` v1) |
 | `zod` | 4.6.7 |
-| `node-html-parser` | 9.0.17 |
+| `htmlparser2` | 12.0.0 (only its `Tokenizer`) |
 | `fast-xml-parser` | 5.12.1 |
 | `google-auth-library` | 11.4.0 |
 | `lighthouse` | 13.8.0 |

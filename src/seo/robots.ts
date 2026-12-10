@@ -70,7 +70,7 @@ export function parseRobots(text: string): RobotsFile {
       }
       current.rules.push({ type: key, path: value, line: lineNo });
     } else if (key === 'crawl-delay') {
-      lastWasAgent = false;
+      // Google ignores this line. Thus it does not end a run of user-agent lines (RFC 9309, 2.2.4).
       const delay = Number(value);
       if (current && value !== '' && Number.isFinite(delay)) current.crawl_delay = delay;
     } else if (key === 'sitemap') {

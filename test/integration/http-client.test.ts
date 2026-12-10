@@ -113,3 +113,66 @@ describe('HttpClient.get', () => {
     await expect(createHttpClient(BASE).get(dead)).rejects.toMatchObject({ code: 'FETCH_FAILED' });
   });
 });
+
+describe('HttpClient.get, loopback addresses', () => {
+  const PUBLIC_IP = '93.184.216.34';
+  const lookup = async (host: string): Promise<string[]> =>
+    host === 'public.example' ? [PUBLIC_IP] : ['127.0.0.1'];
+
+  it('refuses a redirect from a public host to a loopback address', async () => {
+    site = await startSite({ '/admin': { body: '<h1>Local admin</h1>' } });
+    const target = site.url('/admin');
+    const client = createHttpClient(BASE, {
+      lookup,
+      fetch: (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+        String(input).startsWith('https://public.example/')
+          ? new Response(null, { status: 302, headers: { location: target } })
+          : fetch(input, init)) as typeof fetch,
+    });
+    await expect(client.get('https://public.example/promo')).rejects.toMatchObject({
+      code: 'HOST_NOT_ALLOWED',
+    });
+    expect(site.requests).toHaveLength(0);
+  });
+
+  it('follows a redirect from a loopback address to a loopback address', async () => {
+    site = await startSite({
+      '/old': { status: 301, headers: { location: '/new' } },
+      '/new': { body: 'ok' },
+    });
+    const page = await createHttpClient(BASE).get(site.url('/old'));
+    expect(page.status).toBe(200);
+    expect(page.finalUrl).toBe(site.url('/new'));
+  });
+
+  it('refuses a loopback URL when the caller says that the URL came from a public site', async () => {
+    site = await startSite({ '/': { body: 'ok' } });
+    await expect(createHttpClient(BASE).get(site.url('/'), { loopback: false })).rejects.toMatchObject({
+      code: 'HOST_NOT_ALLOWED',
+    });
+    expect(site.requests).toHaveLength(0);
+  });
+
+  it('opens loopback for each hop when the server allows private addresses', async () => {
+    site = await startSite({ '/admin': { body: 'ok' } });
+    const target = site.url('/admin');
+    const client = createHttpClient(
+      { ...BASE, allowPrivate: true },
+      {
+        lookup,
+        fetch: (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+          String(input).startsWith('https://public.example/')
+            ? new Response(null, { status: 302, headers: { location: target } })
+            : fetch(input, init)) as typeof fetch,
+      },
+    );
+    expect((await client.get('https://public.example/promo')).status).toBe(200);
+  });
+
+  it('says if a URL is on a loopback address', async () => {
+    const client = createHttpClient(BASE, { lookup });
+    await expect(client.isLoopback('http://127.0.0.1:3000/x')).resolves.toBe(true);
+    await expect(client.isLoopback('http://localhost:3000/x')).resolves.toBe(true);
+    await expect(client.isLoopback('https://public.example/x')).resolves.toBe(false);
+  });
+});

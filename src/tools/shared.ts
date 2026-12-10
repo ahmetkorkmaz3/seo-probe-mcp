@@ -89,36 +89,61 @@ export async function mapLimit<T, R>(
   return results;
 }
 
-export interface RobotsCache {
-  /** The robots.txt answer for Googlebot. `null` when the file did not load (server error or network error). */
-  allowed(url: string): Promise<boolean | null>;
+/** The values of an indexability reason list, for the output schemas. */
+export const REASONS_TEXT =
+  'status_<code>, robots_txt_unavailable (robots.txt gave a 5xx status or 429), blocked_by_robots_txt, noindex_meta, noindex_header, canonical_elsewhere.';
+
+export interface RobotsAnswer {
+  /** The robots.txt answer for Googlebot. `null` when the file did not load because of a network error. */
+  allowed: boolean | null;
+  /**
+   * True when robots.txt gave a server error (5xx) or the status 429. Google then crawls no URL of the
+   * site, so `allowed` is false.
+   */
+  unavailable: boolean;
 }
 
-/** Loads each robots.txt file one time for one tool call. */
-export function createRobotsCache(http: HttpClient, userAgent: UserAgentPreset): RobotsCache {
-  const files = new Map<string, Promise<RobotsFile | 'none' | 'unknown'>>();
-  const load = async (origin: string): Promise<RobotsFile | 'none' | 'unknown'> => {
+export interface RobotsCache {
+  check(url: string): Promise<RobotsAnswer>;
+}
+
+type LoadedRobots = RobotsFile | 'none' | 'unavailable' | 'unknown';
+
+/**
+ * Loads each robots.txt file one time for one tool call. `loopback: false` refuses a robots.txt file on a
+ * loopback address: use it for URLs that came from the content of a public site.
+ */
+export function createRobotsCache(
+  http: HttpClient,
+  userAgent: UserAgentPreset,
+  opts: { loopback?: boolean } = {},
+): RobotsCache {
+  const files = new Map<string, Promise<LoadedRobots>>();
+  const load = async (origin: string): Promise<LoadedRobots> => {
     try {
       const page = await http.get(`${origin}/robots.txt`, {
         userAgent,
         maxBytes: ROBOTS_MAX_BYTES,
         accept: 'text/plain,*/*;q=0.8',
+        ...(opts.loopback === false ? { loopback: false } : {}),
       });
       if (page.status >= 200 && page.status < 300)
         return parseRobots(decodeBody(page.body, page.contentType));
-      if (page.status >= 400 && page.status < 500 && page.status !== 429) return 'none';
+      // The rules of Google: a 4xx status means "no file", a 5xx status or 429 means "crawl nothing".
+      if (page.status === 429 || page.status >= 500) return 'unavailable';
+      if (page.status >= 400) return 'none';
       return 'unknown';
     } catch {
       return 'unknown';
     }
   };
   return {
-    async allowed(url) {
+    async check(url) {
       let origin: string;
       try {
         origin = new URL(url).origin;
       } catch {
-        return null;
+        return { allowed: null, unavailable: false };
       }
       let file = files.get(origin);
       if (!file) {
@@ -126,9 +151,10 @@ export function createRobotsCache(http: HttpClient, userAgent: UserAgentPreset):
         files.set(origin, file);
       }
       const resolved = await file;
-      if (resolved === 'unknown') return null;
-      if (resolved === 'none') return true;
-      return testRobots(resolved, 'Googlebot', url).allowed;
+      if (resolved === 'unknown') return { allowed: null, unavailable: false };
+      if (resolved === 'unavailable') return { allowed: false, unavailable: true };
+      if (resolved === 'none') return { allowed: true, unavailable: false };
+      return { allowed: testRobots(resolved, 'Googlebot', url).allowed, unavailable: false };
     },
   };
 }
@@ -154,11 +180,12 @@ export async function inspectPage(
   http: HttpClient,
   robots: RobotsCache,
   url: string,
-  opts: { userAgent: UserAgentPreset; maxBytes?: number },
+  opts: { userAgent: UserAgentPreset; maxBytes?: number; loopback?: boolean },
 ): Promise<Inspection> {
   const page = await http.get(url, {
     userAgent: opts.userAgent,
     ...(opts.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
+    ...(opts.loopback === false ? { loopback: false } : {}),
   });
   const isHtml = isHtmlResponse(page);
   const signals =
@@ -167,10 +194,14 @@ export async function inspectPage(
       : null;
 
   // A crawler must be able to fetch the first URL and the final URL.
-  const first = await robots.allowed(page.url);
-  const last = page.finalUrl === page.url ? first : await robots.allowed(page.finalUrl);
+  const first = await robots.check(page.url);
+  const last = page.finalUrl === page.url ? first : await robots.check(page.finalUrl);
   const robotsAllowed =
-    first === false || last === false ? false : first === null || last === null ? null : true;
+    first.allowed === false || last.allowed === false
+      ? false
+      : first.allowed === null || last.allowed === null
+        ? null
+        : true;
 
   const xRobotsTag = page.headers.get('x-robots-tag');
   const indexability = judgeIndexability({
@@ -180,6 +211,7 @@ export async function inspectPage(
     canonical: signals?.canonical ?? null,
     finalUrl: page.finalUrl,
     robotsAllowed,
+    robotsUnavailable: first.unavailable || last.unavailable,
   });
   return { page, isHtml, signals, xRobotsTag, robotsAllowed, indexability };
 }

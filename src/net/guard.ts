@@ -9,7 +9,18 @@ export type LookupFn = (hostname: string) => Promise<string[]>;
 
 export interface GuardOptions {
   allowPrivate: boolean;
+  /**
+   * False: refuse a loopback address also. The default is true. A caller sets false for a URL that a
+   * public site gave: a redirect target, or a link in a sitemap.
+   */
+  allowLoopback?: boolean;
   lookup?: LookupFn;
+}
+
+export interface CheckedUrl {
+  url: URL;
+  /** True when each address of the host is a loopback address. */
+  loopback: boolean;
 }
 
 const defaultLookup: LookupFn = async (hostname) => {
@@ -109,12 +120,12 @@ function invalidUrl(raw: string, cause: string): ToolError {
 
 /**
  * Makes sure a tool can fetch this URL: http or https, no credentials, and no private network address
- * unless `allowPrivate` is on. Loopback addresses are always open.
+ * unless `allowPrivate` is on. A loopback address is open unless `allowLoopback` is false.
  *
  * Limit: the check and the request resolve the host name separately. This guard is a second line of
  * defense, not a sandbox.
  */
-export async function assertUrlAllowed(raw: string, opts: GuardOptions): Promise<URL> {
+export async function checkUrl(raw: string, opts: GuardOptions): Promise<CheckedUrl> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -156,7 +167,7 @@ export async function assertUrlAllowed(raw: string, opts: GuardOptions): Promise
         code: 'HOST_NOT_ALLOWED',
         message: `The host "${host}" is on a private network address (${blocked}).`,
         likelyCause:
-          'The server refuses private network addresses unless SEO_PROBE_ALLOW_PRIVATE=1 is set. Loopback addresses are always open.',
+          'The server refuses private network addresses unless SEO_PROBE_ALLOW_PRIVATE=1 is set. Only loopback addresses are open.',
         nextActions: [
           'Use a public URL.',
           'If the user wants this host, ask the user to set SEO_PROBE_ALLOW_PRIVATE=1 in the MCP server environment.',
@@ -164,6 +175,31 @@ export async function assertUrlAllowed(raw: string, opts: GuardOptions): Promise
         details: { url: url.href },
       });
     }
+    const local =
+      opts.allowLoopback === false
+        ? addresses.find((address) => classifyAddress(address) === 'loopback')
+        : undefined;
+    if (local !== undefined) {
+      throw new ToolError({
+        code: 'HOST_NOT_ALLOWED',
+        message: `The host "${host}" is on a loopback address (${local}).`,
+        likelyCause:
+          'A public site sent the tool to an address on this machine, with a redirect or with a link. The server opens a loopback address only for a call that starts with a loopback URL.',
+        nextActions: [
+          'Tell the user about this redirect or link. It can be an attack on a local service.',
+          'If the user wants this page, call the tool with the loopback URL itself.',
+        ],
+        details: { url: url.href },
+      });
+    }
   }
-  return url;
+  return {
+    url,
+    loopback: addresses.length > 0 && addresses.every((address) => classifyAddress(address) === 'loopback'),
+  };
+}
+
+/** The same check as `checkUrl`. Gives only the URL. */
+export async function assertUrlAllowed(raw: string, opts: GuardOptions): Promise<URL> {
+  return (await checkUrl(raw, opts)).url;
 }

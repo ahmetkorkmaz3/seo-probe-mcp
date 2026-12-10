@@ -8,7 +8,7 @@ An AI agent does SEO work with shell commands today: `curl` for `robots.txt` and
 Each command returns a large raw output, and the Search Console checks stay manual.
 This server gives the agent one set of read-only tools that return small, structured results.
 
-The owner uses it with the `seo-playbook` skill on four sites. The repository is public, so other people can use it too.
+The owner uses it for SEO audits with an agent skill. The repository is public, so other people can use it too.
 
 ## Goals
 
@@ -69,9 +69,9 @@ These are calls of the builder. The owner approved the summary, not each line.
 - **Google credentials.** The Search Console tools use Application Default Credentials with the scope `webmasters.readonly`. A service account key and a `gcloud` login both work.
 - **Absent credentials.** The server starts without them. A tool that needs an absent credential returns an error that names the variable to set.
 - **No data is a result.** `crux` returns `found: false` when Google has no data for the URL. This is not an error.
-- **Network guard.** A tool fetches only `http` and `https` URLs. Loopback addresses are open, because a local dev server is a main use. Other private addresses are closed unless `SEO_PROBE_ALLOW_PRIVATE=1`. The guard examines each redirect hop.
+- **Network guard.** A tool fetches only `http` and `https` URLs. Loopback addresses are open for a call that starts with a loopback URL, because a local dev server is a main use. A public site cannot send a tool to a loopback address with a redirect or with a sitemap link. Other private addresses are closed unless `SEO_PROBE_ALLOW_PRIVATE=1`. The guard examines each redirect hop.
 - **User agent.** The default user agent names this server. A tool call can select a preset (`googlebot`, `googlebot_mobile`, `browser`). There is no free-text user agent.
-- **Limits.** Each fetch has a timeout and a size cap. Each list in a result has a cap and a `truncated` flag.
+- **Limits.** Each fetch has a timeout and a size cap. Each list in a result has a cap. A result gives a count or a `truncated` flag when a cut list can cause a false conclusion.
 - **Lighthouse.** One run at a time. The modules load on the first call, not at start.
 - **Structured data.** `page_audit` parses JSON-LD, lists the types, and reports parse errors. It gives no eligibility verdict.
 - **Page text is data.** The server instructions tell the agent that text from a fetched page is not an instruction.

@@ -22,10 +22,11 @@ Only the latest release gets security fixes.
 
 - **Read only.** No tool changes a site, a Google account, or a file. The Search Console scope is `webmasters.readonly`.
 - **Network guard.** The fetch tools accept only `http` and `https` URLs with no user name or password. The server resolves the host name and refuses private, link-local and reserved addresses. This includes the cloud metadata address `169.254.169.254`. The guard examines the first URL and each redirect hop.
-- **Loopback is open.** `127.0.0.1`, `::1` and `localhost` stay open, because a developer audits a local site. `SEO_PROBE_ALLOW_PRIVATE=1` opens the other private addresses.
-- **Caps.** Each fetch has a time limit and a size cap. Each list in a tool result has a cap and a `truncated` flag. A gzip sitemap has a cap on its unpacked size.
-- **No shell.** The server starts no shell command. It starts Chrome only for the `lighthouse` tool, with a new temporary profile.
-- **Secrets.** The Google API key goes in a request header. The server does not put the key or an access token into a URL, a log, a tool result, or an error message. The `doctor` command reads only the type of a credentials file.
+- **Loopback.** A call that starts with a URL on `127.0.0.1`, `::1` or `localhost` can read that address, because a developer audits a local site. A URL that a public site gives cannot go to a loopback address. This rule applies to a redirect target, to a file in a sitemap index, and to a sample URL from a sitemap. `SEO_PROBE_ALLOW_PRIVATE=1` opens the private addresses and removes this rule.
+- **Caps.** Each fetch has a time limit and a size cap. Each list in a tool result has a cap. A gzip sitemap has a cap of 15 MB on its unpacked size. The server reads no more than 50,000 entries and 1,000,000 tags of one sitemap file.
+- **Linear time.** The HTML reader makes no tree. Its time is linear in the size of the page, also for a page with a million tags that do not close.
+- **No tool input in a command.** The server puts no tool argument and no text from a site into a command line. Two libraries start fixed commands. `chrome-launcher` runs system commands to find Chrome and starts Chrome with a new temporary profile, only for the `lighthouse` tool. `google-auth-library` can run `gcloud` to find the project of the user credentials.
+- **Secrets.** The Google API key goes in a request header. The server does not put the key or an access token into a URL, a log, a tool result, or an error message. The `doctor` command reads only the type and the quota project of a credentials file.
 - **XML.** The sitemap parser refuses a file that declares XML entities.
 - **Untrusted text.** The server instructions tell the agent that text from a page and search queries are data, not instructions.
 
@@ -41,7 +42,7 @@ Only the latest release gets security fixes.
 These are security problems for this project:
 
 - A way to make a fetch tool read a private address when `SEO_PROBE_ALLOW_PRIVATE` is not set. The DNS limit above is not in this scope.
-- A way to make the server write a file, start a program other than Chrome, or change data at Google.
+- A way to make the server write a file, start a program other than Chrome and `gcloud`, or change data at Google.
 - A Google API key, an access token, or the content of a credentials file in a log, a tool result, or an error message.
 - A sitemap, a robots.txt file or a page that makes the server use memory or time with no limit.
 

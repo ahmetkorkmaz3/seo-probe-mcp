@@ -293,3 +293,33 @@ describe('crux', () => {
     expect(result.text).not.toContain(KEY);
   });
 });
+
+describe('Google error text', () => {
+  it('removes the API key from a long error message before it cuts the message', async () => {
+    await start({
+      '/psi': json(
+        {
+          error: { code: 400, message: `${'x'.repeat(292)}${KEY} is not valid`, status: 'INVALID_ARGUMENT' },
+        },
+        400,
+      ),
+    });
+    const result = await mcp.call('pagespeed', { url: 'https://www.example.com/' });
+    expect(result.isError).toBe(true);
+    expect(`${JSON.stringify(result.data)}${result.text}`).not.toContain(KEY.slice(0, 6));
+  });
+
+  it('names a key for a different Google product as a cause when PageSpeed Insights refuses the key', async () => {
+    await start({
+      '/psi': json(
+        { error: { code: 403, message: 'Requests to this API are blocked.', status: 'PERMISSION_DENIED' } },
+        403,
+      ),
+    });
+    const result = await mcp.call('pagespeed', { url: 'https://www.example.com/' });
+    expect(result.data).toMatchObject({ error: { code: 'GOOGLE_PERMISSION_DENIED' } });
+    const actions = (result.data.error as { next_actions: string[] }).next_actions.join(' ');
+    expect(actions).toContain('GOOGLE_API_KEY');
+    expect(actions).toContain('works with no key');
+  });
+});

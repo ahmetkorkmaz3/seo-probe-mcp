@@ -155,3 +155,12 @@ describe('testRobots', () => {
     expect(testRobots(parsed, 'Googlebot', '/urun/hali').allowed).toBe(true);
   });
 });
+
+describe('parseRobots, lines that are not rules', () => {
+  it('keeps one group when a Crawl-delay line is between two user-agent lines', () => {
+    const file = parseRobots('User-agent: Googlebot\nCrawl-delay: 5\n\nUser-agent: *\nDisallow: /private/\n');
+    expect(file.groups).toHaveLength(1);
+    expect(file.groups[0]).toMatchObject({ user_agents: ['Googlebot', '*'], crawl_delay: 5 });
+    expect(testRobots(file, 'Googlebot', '/private/x')).toMatchObject({ allowed: false });
+  });
+});

@@ -44,10 +44,12 @@ function toError(call: GoogleCall, status: number, json: unknown): ToolError {
   const googleStatus = typeof error.status === 'string' ? error.status : null;
   const first = Array.isArray(error.errors) ? error.errors[0] : null;
   const reason = isRecord(first) && typeof first.reason === 'string' ? first.reason : null;
-  let said = typeof error.message === 'string' ? error.message.slice(0, MAX_MESSAGE) : '';
+  // Remove each secret before the cut. A cut first can leave a part of a key at the end of the text.
+  let said = typeof error.message === 'string' ? error.message : '';
   for (const secret of call.secrets ?? []) {
     if (secret) said = said.split(secret).join('[hidden]');
   }
+  said = said.slice(0, MAX_MESSAGE);
   const quote = said ? ` Google says: ${said}` : '';
   const details = {
     api: call.api,

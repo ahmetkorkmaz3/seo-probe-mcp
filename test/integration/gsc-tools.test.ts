@@ -69,6 +69,7 @@ describe('gsc_sites', () => {
         },
       ],
       count: 3,
+      truncated: false,
     });
     expect(site.requests[0]?.headers.authorization).toBe('Bearer test-token');
   });
@@ -76,7 +77,20 @@ describe('gsc_sites', () => {
   it('gives an empty list for an account with no property', async () => {
     await start({ '/wm/sites': json({}) });
     const result = await mcp.call('gsc_sites');
-    expect(result.data).toEqual({ sites: [], count: 0 });
+    expect(result.data).toEqual({ sites: [], count: 0, truncated: false });
+  });
+
+  it('shows the first 500 properties of a larger account and sets the truncated flag', async () => {
+    const siteEntry = Array.from({ length: 502 }, (_, index) => ({
+      siteUrl: `https://site-${index}.example.com/`,
+      permissionLevel: 'siteOwner',
+    }));
+    await start({ '/wm/sites': json({ siteEntry }) });
+    const result = await mcp.call('gsc_sites');
+    const data = result.data as { sites: unknown[]; count: number; truncated: boolean };
+    expect(data.sites).toHaveLength(500);
+    expect(data.count).toBe(502);
+    expect(data.truncated).toBe(true);
   });
 });
 
@@ -387,6 +401,24 @@ describe('credentials', () => {
     await expect(auth.headers('https://www.googleapis.com/webmasters/v3/sites')).rejects.toMatchObject({
       code: 'MISSING_GOOGLE_CREDENTIALS',
       message: expect.stringContaining('invalid_grant'),
+    });
+  });
+
+  it('returns FETCH_FAILED when the network stops the call for a token', async () => {
+    const auth = createAuth({
+      load: async () => ({
+        getRequestHeaders: async () => {
+          throw Object.assign(new TypeError('fetch failed'), {
+            cause: Object.assign(new Error('getaddrinfo ENOTFOUND oauth2.googleapis.com'), {
+              code: 'ENOTFOUND',
+            }),
+          });
+        },
+      }),
+    });
+    await expect(auth.headers('https://www.googleapis.com/webmasters/v3/sites')).rejects.toMatchObject({
+      code: 'FETCH_FAILED',
+      retryable: true,
     });
   });
 

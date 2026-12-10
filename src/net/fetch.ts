@@ -1,7 +1,7 @@
 import type { Config } from '../config.js';
 import { ToolError } from '../errors/tool-error.js';
 import { VERSION } from '../version.js';
-import { assertUrlAllowed, type LookupFn } from './guard.js';
+import { checkUrl, type LookupFn } from './guard.js';
 
 export const USER_AGENT_PRESETS = ['default', 'googlebot', 'googlebot_mobile', 'browser'] as const;
 export type UserAgentPreset = (typeof USER_AGENT_PRESETS)[number];
@@ -52,10 +52,21 @@ export interface GetOptions {
    * `truncated` set. The default is a TIMEOUT error.
    */
   partialOnTimeout?: boolean;
+  /**
+   * False: refuse a loopback address for this URL. A tool sets it for a URL from the content of a site
+   * (a link in a sitemap), when the URL of the tool call was not a loopback URL.
+   */
+  loopback?: boolean;
 }
 
 export interface HttpClient {
+  /**
+   * Fetches one URL. A redirect to a loopback address is refused unless the first URL was a loopback URL,
+   * so a public site cannot send the server to a service on this machine.
+   */
   get(url: string, opts?: GetOptions): Promise<FetchedPage>;
+  /** True when the host of the URL is a loopback address. Throws for a URL that the guard refuses. */
+  isLoopback(url: string): Promise<boolean>;
 }
 
 export interface HttpClientDeps {
@@ -143,7 +154,9 @@ export function createHttpClient(
         accept: opts.accept ?? DEFAULT_ACCEPT,
       };
       const redirects: RedirectHop[] = [];
-      const first = (await assertUrlAllowed(rawUrl, guard)).href;
+      const checked = await checkUrl(rawUrl, { ...guard, allowLoopback: opts.loopback !== false });
+      const first = checked.url.href;
+      const hopGuard = { ...guard, allowLoopback: checked.loopback };
       let current = first;
 
       for (;;) {
@@ -177,7 +190,7 @@ export function createHttpClient(
               timeoutMs,
             );
           }
-          current = (await assertUrlAllowed(next, guard)).href;
+          current = (await checkUrl(next, hopGuard)).url.href;
           continue;
         }
 
@@ -197,6 +210,9 @@ export function createHttpClient(
           throw fetchError(err, current, timeoutMs);
         }
       }
+    },
+    async isLoopback(rawUrl) {
+      return (await checkUrl(rawUrl, guard)).loopback;
     },
   };
 }

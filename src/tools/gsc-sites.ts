@@ -7,6 +7,9 @@ import { text } from './gsc-shared.js';
 import { jsonResult } from './result.js';
 import { READ_ONLY } from './shared.js';
 
+/** A Google account can have 1,000 properties. The result shows this many. */
+const MAX_SITES = 500;
+
 export const GscSitesInput = z.object({});
 
 export const GscSitesOutput = z.object({
@@ -18,7 +21,8 @@ export const GscSitesOutput = z.object({
       usable: z.boolean().describe('False for a property that the account did not verify. It has no data.'),
     }),
   ),
-  count: z.number().int(),
+  count: z.number().int().describe('The number of all properties of the account.'),
+  truncated: z.boolean().describe(`True when the account has more than ${MAX_SITES} properties.`),
 });
 
 export const GSC_SITES_DESCRIPTION = [
@@ -53,7 +57,10 @@ export function registerGscSites(server: McpServer, deps: ServerDeps): void {
             usable: level !== 'siteUnverifiedUser',
           });
         }
-        return jsonResult({ sites, count: sites.length }, `${sites.length} Search Console property(ies).`);
+        return jsonResult(
+          { sites: sites.slice(0, MAX_SITES), count: sites.length, truncated: sites.length > MAX_SITES },
+          `${sites.length} Search Console property(ies).`,
+        );
       } catch (err) {
         return toToolErrorResult(err);
       }

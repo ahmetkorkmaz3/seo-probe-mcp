@@ -5,7 +5,7 @@ import type { HttpClient, UserAgentPreset } from '../net/fetch.js';
 import { decodeBody } from '../seo/html.js';
 import type { Issue } from '../seo/issues.js';
 import { parseRobots } from '../seo/robots.js';
-import { gunzipIfNeeded, parseSitemap } from '../seo/sitemap.js';
+import { gunzipCapped, MAX_SITEMAP_ENTRIES, parseSitemap } from '../seo/sitemap.js';
 import type { ServerDeps } from '../server.js';
 import { jsonResult } from './result.js';
 import {
@@ -16,6 +16,7 @@ import {
   mapLimit,
   originOf,
   READ_ONLY,
+  REASONS_TEXT,
   ROBOTS_MAX_BYTES,
   rowError,
   UrlInput,
@@ -31,8 +32,6 @@ const TOTAL_TIME_FACTOR = 4;
 const FILE_CONCURRENCY = 3;
 const CHECK_CONCURRENCY = 5;
 const MAX_DEPTH = 3;
-/** The sitemap protocol limit for one file. */
-const MAX_URLS_PER_FILE = 50_000;
 /** The tool keeps this many URLs in memory for the duplicate count, the host list and the sample. */
 const MAX_TRACKED_URLS = 250_000;
 const MAX_HOSTS = 10;
@@ -68,7 +67,11 @@ const FileSchema = z.object({
   url_count: z.number().int(),
   child_count: z.number().int().describe('For a sitemap index: the number of sitemap files it lists.'),
   with_lastmod: z.number().int(),
-  truncated: z.boolean(),
+  truncated: z
+    .boolean()
+    .describe(
+      `True when the tool read only the first part of the file: the file is larger than the size cap, has more than ${MAX_SITEMAP_ENTRIES} entries, or was slower than the time limit.`,
+    ),
   error: z
     .string()
     .nullable()
@@ -103,7 +106,7 @@ export const SitemapOutput = z.object({
         final_url: z.string().nullable(),
         redirected: z.boolean(),
         indexable: z.boolean().nullable(),
-        reasons: z.array(z.string()),
+        reasons: z.array(z.string()).describe(REASONS_TEXT),
         error: z.object({ code: z.string(), message: z.string() }).nullable(),
       }),
     )
@@ -227,6 +230,12 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
           oversized: [],
         };
 
+        // A public site must not send the tool to this machine. A loopback address is open only for a
+        // call that starts with a loopback URL.
+        const local = await deps.http.isLoopback(args.url).catch((err: unknown) => {
+          if (err instanceof ToolError && err.code === 'FETCH_FAILED') return false;
+          throw err;
+        });
         const fileTimeoutMs = deps.config.fetchTimeoutMs * FILE_TIME_FACTOR;
         const totalTimeMs = deps.config.fetchTimeoutMs * TOTAL_TIME_FACTOR;
         const deadline = Date.now() + totalTimeMs;
@@ -258,6 +267,7 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
               // A large file from a slow server gives the entries that came before the time limit.
               partialOnTimeout: true,
               accept: 'application/xml,text/xml,text/plain,*/*;q=0.8',
+              loopback: local,
             });
             if (page.status !== 200) {
               row.error = `status_${page.status}`;
@@ -267,7 +277,10 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
             fileHost = hostOf(page.finalUrl);
             let body: Buffer;
             try {
-              body = gunzipIfNeeded(page.body);
+              // A small gzip file can unpack to gigabytes. The cap for the unpacked data is the wire cap.
+              const unpacked = await gunzipCapped(page.body, FILE_MAX_BYTES);
+              body = unpacked.body;
+              if (unpacked.truncated) row.truncated = true;
             } catch {
               row.error = 'gzip_error';
               return { row, children: [] };
@@ -284,6 +297,8 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
             row.error = parsed.reason;
             return { row, children: [] };
           }
+          // The parser read only the first part of a file that is larger than its limits.
+          if (parsed.cut !== undefined) row.truncated = true;
           if (parsed.kind === 'index') {
             row.kind = 'index';
             row.child_count = parsed.sitemaps.length;
@@ -305,7 +320,7 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
 
           row.kind = 'urlset';
           row.url_count = parsed.urls.length;
-          if (parsed.urls.length > MAX_URLS_PER_FILE) totals.oversized.push(target.url);
+          if (parsed.cut === 'entries') totals.oversized.push(target.url);
           for (const entry of parsed.urls) {
             totals.total += 1;
             if (entry.alternates > 0) totals.withHreflang += 1;
@@ -373,12 +388,13 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
         const sample = sampleOf(uniqueUrls, args.sample);
         let checks: z.infer<typeof SitemapOutput>['checks'] = null;
         if (args.check_sample) {
-          const robots = createRobotsCache(deps.http, args.user_agent);
+          const robots = createRobotsCache(deps.http, args.user_agent, { loopback: local });
           checks = await mapLimit(sample, CHECK_CONCURRENCY, async (url) => {
             try {
               const { page, indexability } = await inspectPage(deps.http, robots, url, {
                 userAgent: args.user_agent,
                 maxBytes: CHECK_MAX_BYTES,
+                loopback: local,
               });
               return {
                 url,
@@ -436,7 +452,7 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
           add(
             'too_many_urls',
             'error',
-            `${totals.oversized.length} file(s) have more than ${MAX_URLS_PER_FILE} URLs: ${some(totals.oversized)}.`,
+            `${totals.oversized.length} file(s) have more than ${MAX_SITEMAP_ENTRIES} URLs: ${some(totals.oversized)}.`,
           );
         }
         const duplicates = totals.tracked - totals.unique.size;
@@ -480,7 +496,7 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
           add(
             'file_truncated',
             'info',
-            `${cut.length} file(s) were larger than the size cap or slower than the time limit: ${some(cut.map((file) => file.url))}. The counts for these files are a lower limit.`,
+            `${cut.length} file(s) were larger than a limit of the tool or slower than the time limit: ${some(cut.map((file) => file.url))}. The counts for these files are a lower limit.`,
           );
         }
         if (totals.total > totals.tracked + totals.invalidLoc) {

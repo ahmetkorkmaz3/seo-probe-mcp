@@ -34,6 +34,10 @@ describe('judgeIndexability', () => {
     },
   );
 
+  it('reads noindex in a meta tag that has spaces and no commas between the directives', () => {
+    expect(judgeIndexability({ ...base, robotsMeta: 'noindex nofollow' }).reasons).toEqual(['noindex_meta']);
+  });
+
   it('does not read nofollow or max-snippet as noindex', () => {
     expect(judgeIndexability({ ...base, robotsMeta: 'nofollow, max-snippet:-1' }).indexable).toBe(true);
   });
@@ -85,5 +89,24 @@ describe('judgeIndexability', () => {
       'noindex_header',
       'canonical_elsewhere',
     ]);
+  });
+});
+
+describe('judgeIndexability, URL forms and robots.txt faults', () => {
+  it('reads a percent escape in lower case and in upper case as the same URL', () => {
+    expect(
+      judgeIndexability({
+        ...base,
+        finalUrl: 'https://www.example.com/%C3%A7ay',
+        canonical: 'https://www.example.com/%c3%a7ay',
+      }),
+    ).toEqual({ indexable: true, reasons: [] });
+  });
+
+  it('reports a robots.txt file that the server did not give', () => {
+    expect(judgeIndexability({ ...base, robotsAllowed: false, robotsUnavailable: true })).toEqual({
+      indexable: false,
+      reasons: ['robots_txt_unavailable'],
+    });
   });
 });

@@ -85,7 +85,7 @@ The package is not on npm yet. Build it from the source.
 
 4. Ask the agent: "Audit https://example.com/ with seo-probe."
 
-Set the tool time limit of your client to 120 seconds or more. See [Limits](#limits).
+Set the tool time limit of your client to 180 seconds or more. See [Limits](#limits).
 
 ## Google setup
 
@@ -180,7 +180,7 @@ All settings are environment variables. The server has no config file.
 }
 ```
 
-`indexability_reasons` can have these values: `status_<code>`, `blocked_by_robots_txt`, `noindex_meta`, `noindex_header`, `canonical_elsewhere`.
+`indexability_reasons` can have these values: `status_<code>`, `robots_txt_unavailable`, `blocked_by_robots_txt`, `noindex_meta`, `noindex_header`, `canonical_elsewhere`.
 
 ## Errors
 
@@ -205,17 +205,23 @@ A tool error has a code, a message, a likely cause, a `retryable` flag, and one 
 - The JSON-LD check parses each block and lists its types. It gives no rich result verdict. Use `gsc_inspect` for the rich result state in Google.
 - The `user_agent` presets change only the User-Agent header. A server that verifies Googlebot by IP address still sees a normal client.
 - `pagespeed` with no key uses a quota that all users share. That quota is often empty. Set a key for regular use.
-- `pagespeed` can take 90 seconds, `lighthouse` 120 seconds, and `sitemap` 60 seconds. The server does one Lighthouse run at a time.
+- `pagespeed` can take 90 seconds. One `lighthouse` run can take 150 seconds.
+- The server does one Lighthouse run at a time. A `lighthouse` call that waits for other runs takes longer. Send one `lighthouse` call at a time.
+- `sitemap` reads the sitemap files for 60 seconds at most. The robots.txt request and the sample checks add to this time.
+- `check_urls` fetches 5 URLs at a time. A list of 50 slow URLs can take 3 minutes or more.
 - Lighthouse lab metrics depend on the machine. Compare only runs from the same machine.
 - The Chrome UX Report has data only for pages and sites with enough visits.
 - Search Console data is complete after about 3 days. `gsc_query` ends its default range 3 days before today.
 - The server has no crawler. `sitemap` examines a sample, and `check_urls` takes 50 URLs for each call.
+- `sitemap` counts the first 50,000 entries of one file. This is the limit of the sitemap protocol.
 
 ## Safety
 
 - All tools only read. No tool changes a site, a Search Console property, or a file.
-- The fetch tools accept only `http` and `https` URLs. They refuse private network addresses unless you set `SEO_PROBE_ALLOW_PRIVATE=1`. They examine each redirect hop. Loopback addresses stay open, so the tools can read a site on `localhost`.
-- Each fetch has a time limit and a size cap. A tool result has a `truncated` flag when a cap applied.
+- The fetch tools accept only `http` and `https` URLs. They refuse private network addresses unless you set `SEO_PROBE_ALLOW_PRIVATE=1`. They examine each redirect hop.
+- A call that starts with a `localhost` URL can read a site on your machine. A public site cannot send a tool to `localhost` with a redirect or with a link in a sitemap.
+- Each fetch has a time limit and a size cap. Each list in a tool result has a cap.
+- `page_audit` has a `body_truncated` flag for a page that the size cap cut. `robots`, `sitemap` and `gsc_sites` have a `truncated` flag.
 - Text from a web page is data from a third party. The server tells the agent not to obey instructions in it. Your MCP client must also treat tool results as data.
 - `lighthouse` starts Chrome with a new temporary profile for each run. Chrome does not see your cookies. Chrome does run the scripts of the page and does follow its redirects.
 

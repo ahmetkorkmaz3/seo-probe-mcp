@@ -9,6 +9,7 @@ import {
   IssueSchema,
   inspectPage,
   READ_ONLY,
+  REASONS_TEXT,
   RedirectSchema,
   UrlInput,
   UserAgentInput,
@@ -19,6 +20,8 @@ export const PageAuditInput = z.object({
   user_agent: UserAgentInput,
 });
 
+const MAX_HREFLANG_SHOWN = 100;
+
 const PageSchema = z.object({
   title: z.string().nullable(),
   title_length: z.number().int(),
@@ -27,10 +30,13 @@ const PageSchema = z.object({
   meta_description_length: z.number().int(),
   canonical: z.string().nullable().describe('The first canonical link, as an absolute URL.'),
   canonical_count: z.number().int(),
-  robots_meta: z.string().nullable().describe('The robots and googlebot meta tags, joined, in lower case.'),
+  robots_meta: z.string().nullable().describe('All robots and googlebot meta tags, joined, in lower case.'),
   lang: z.string().nullable(),
   viewport: z.string().nullable(),
-  hreflang: z.array(z.object({ lang: z.string(), href: z.string() })),
+  hreflang: z
+    .array(z.object({ lang: z.string(), href: z.string() }))
+    .describe(`The first ${MAX_HREFLANG_SHOWN} hreflang links.`),
+  hreflang_count: z.number().int().describe('The number of all hreflang links of the page.'),
   h1: z.array(z.string()),
   h2_count: z.number().int(),
   open_graph: z.record(z.string(), z.string()),
@@ -55,13 +61,13 @@ export const PageAuditOutput = z.object({
   content_type: z.string().nullable(),
   is_html: z.boolean(),
   indexable: z.boolean(),
-  indexability_reasons: z
-    .array(z.string())
-    .describe('status_<code>, blocked_by_robots_txt, noindex_meta, noindex_header, canonical_elsewhere.'),
+  indexability_reasons: z.array(z.string()).describe(REASONS_TEXT),
   robots_txt_allowed: z
     .boolean()
     .nullable()
-    .describe('The robots.txt answer for Googlebot. null when robots.txt did not load.'),
+    .describe(
+      'The robots.txt answer for Googlebot. false also when robots.txt gave a 5xx status or 429. null when a network error stopped the robots.txt request.',
+    ),
   x_robots_tag: z.string().nullable(),
   page: PageSchema.nullable().describe('null when the final response is not a 200 HTML page.'),
   issues: z.array(IssueSchema),
@@ -121,6 +127,7 @@ export function registerPageAudit(server: McpServer, deps: ServerDeps): void {
           page: signals
             ? {
                 ...signals,
+                hreflang: signals.hreflang.slice(0, MAX_HREFLANG_SHOWN),
                 title_length: signals.title?.length ?? 0,
                 meta_description_length: signals.meta_description?.length ?? 0,
               }

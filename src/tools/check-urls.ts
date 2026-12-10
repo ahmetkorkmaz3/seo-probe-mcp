@@ -9,6 +9,7 @@ import {
   inspectPage,
   mapLimit,
   READ_ONLY,
+  REASONS_TEXT,
   RedirectSchema,
   rowError,
   UserAgentInput,
@@ -37,7 +38,7 @@ const Row = z.object({
   redirect_count: z.number().int(),
   redirects: z.array(RedirectSchema),
   indexable: z.boolean().nullable(),
-  reasons: z.array(z.string()),
+  reasons: z.array(z.string()).describe(REASONS_TEXT),
   canonical: z.string().nullable(),
   error: z.object({ code: z.string(), message: z.string() }).nullable(),
 });

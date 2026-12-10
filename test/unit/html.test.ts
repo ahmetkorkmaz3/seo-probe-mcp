@@ -206,3 +206,86 @@ describe('extractSignals on unusual input', () => {
     expect(extractSignals(many, 'https://www.example.com/').h1).toHaveLength(10);
   });
 });
+
+describe('extractSignals on hostile input', () => {
+  const HOME = 'https://www.example.com/';
+
+  it.each([
+    ['40,000 open tags that never close', '<div>'.repeat(40_000)],
+    ['30,000 links that never close', '<a href="/x">'.repeat(30_000)],
+    ['60,000 comments that never end', '<!--'.repeat(60_000)],
+  ])('reads %s in less than 1 second', (_name, html) => {
+    const started = performance.now();
+    extractSignals(html, HOME);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('reads 5 MB of open tags that never close in less than 3 seconds', () => {
+    const started = performance.now();
+    const signals = extractSignals(`<title>Derin</title><body>${'<div>'.repeat(1_000_000)}son kelime`, HOME);
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(signals.title).toBe('Derin');
+    expect(signals.word_count).toBe(2);
+  });
+
+  it('joins each robots meta tag, so a noindex in a second tag counts', () => {
+    const html =
+      '<meta name="robots" content="index, follow"><meta name="ROBOTS" content="NOINDEX">' +
+      '<meta name="googlebot" content="nosnippet"><meta name="googlebot" content="none">';
+    const signals = extractSignals(html, HOME);
+    expect(signals.robots_meta).toBe('index, follow, noindex, nosnippet, none');
+    expect(
+      judgeIndexability({
+        status: 200,
+        robotsMeta: signals.robots_meta,
+        xRobotsTag: null,
+        canonical: null,
+        finalUrl: HOME,
+        robotsAllowed: true,
+      }).reasons,
+    ).toEqual(['noindex_meta']);
+  });
+
+  it('counts all hreflang links and uses the links after the first 100 for the checks', () => {
+    const links = Array.from(
+      { length: 120 },
+      (_, i) => `<link rel="alternate" hreflang="en-x${i}" href="https://www.example.com/l${i}">`,
+    );
+    links.push(
+      '<link rel="alternate" hreflang="tr" href="https://www.example.com/">',
+      '<link rel="alternate" hreflang="x-default" href="https://www.example.com/">',
+    );
+    const signals = extractSignals(`<title>t</title>${links.join('')}`, HOME);
+    expect(signals.hreflang_count).toBe(122);
+    const codes = pageIssues(signals, {
+      indexability: { indexable: true, reasons: [] },
+      finalUrl: HOME,
+    }).map((issue) => issue.code);
+    expect(codes).not.toContain('hreflang_no_self');
+    expect(codes).not.toContain('hreflang_no_x_default');
+  });
+
+  it('reads a percent escape in lower case as the same URL in the hreflang self check', () => {
+    const signals = extractSignals(
+      '<link rel="alternate" hreflang="tr" href="https://www.example.com/%c3%a7ay">',
+      'https://www.example.com/%C3%A7ay',
+    );
+    const codes = pageIssues(signals, {
+      indexability: { indexable: true, reasons: [] },
+      finalUrl: 'https://www.example.com/%C3%A7ay',
+    }).map((issue) => issue.code);
+    expect(codes).not.toContain('hreflang_no_self');
+  });
+
+  it('reads the text of a heading that has no end tag', () => {
+    const signals = extractSignals('<body><h1>Bir <b>iki</b><h1>Uc <i>metin</i>', HOME);
+    expect(signals.h1).toEqual(['Bir iki', 'Uc metin']);
+  });
+
+  it('does not count the words of script, style, noscript, svg and template elements', () => {
+    const html =
+      '<body><p>bir iki</p><script>var x = "uc dort";</script><style>p { color: red }</style>' +
+      '<noscript>bes alti</noscript><svg><text>yedi</text></svg><template><p>sekiz</p></template><p>dokuz</p></body>';
+    expect(extractSignals(html, HOME).word_count).toBe(3);
+  });
+});

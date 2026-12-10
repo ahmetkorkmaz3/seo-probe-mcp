@@ -28,7 +28,42 @@ async function loadDefault(): Promise<AuthClient> {
   return new GoogleAuth({ scopes: [GSC_SCOPE] });
 }
 
+const NETWORK_CODES = new Set([
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+
+/** The network error code of an error or of one of its causes. */
+function networkCode(err: unknown): string | null {
+  let current: unknown = err;
+  for (let depth = 0; depth < 4 && current !== null && typeof current === 'object'; depth += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === 'string' && NETWORK_CODES.has(code)) return code;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
 function toError(err: unknown): ToolError {
+  const network = networkCode(err);
+  if (network !== null) {
+    // The credentials are possibly correct. A sign-in does not help when the network is down.
+    return new ToolError({
+      code: 'FETCH_FAILED',
+      message: 'The server did not get an access token from Google.',
+      likelyCause: `The network connection to Google did not work: ${network}`,
+      retryable: true,
+      nextActions: ['Make sure that this machine has a network connection.', 'Retry one time.'],
+    });
+  }
   const reason = (err instanceof Error ? err.message : String(err)).slice(0, MAX_REASON);
   const absent = /could not load the default credentials|does not exist|not a file/i.test(reason);
   return new ToolError({

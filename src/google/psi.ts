@@ -45,6 +45,8 @@ export async function runPagespeed(ctx: GoogleContext, params: PagespeedParams):
       permissionHints: [
         'Make sure that the PageSpeed Insights API is on for the Google Cloud project of the key.',
         'Make sure that the key has no API limit or address limit that blocks this call.',
+        // GOOGLE_API_KEY often holds a key for a different Google product.
+        'If the key in SEO_PROBE_GOOGLE_API_KEY or GOOGLE_API_KEY is for a different Google product, remove it for this server. The pagespeed tool works with no key.',
       ],
     },
     ctx.fetch,

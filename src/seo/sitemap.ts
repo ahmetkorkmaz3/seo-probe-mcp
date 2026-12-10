@@ -1,4 +1,4 @@
-import { gunzipSync } from 'node:zlib';
+import { createGunzip } from 'node:zlib';
 import { XMLParser } from 'fast-xml-parser';
 
 export interface SitemapUrl {
@@ -17,13 +17,21 @@ export interface SitemapRef {
 
 export type InvalidReason = 'empty' | 'not_xml' | 'unknown_root';
 
+/** Why the parser read only the first part of a file: it has more entries, or more tags, than the limit. */
+export type CutReason = 'entries' | 'tags';
+
 export type ParsedSitemap =
-  | { kind: 'urlset'; urls: SitemapUrl[] }
-  | { kind: 'index'; sitemaps: SitemapRef[] }
+  | { kind: 'urlset'; urls: SitemapUrl[]; cut?: CutReason }
+  | { kind: 'index'; sitemaps: SitemapRef[]; cut?: CutReason }
   | { kind: 'invalid'; reason: InvalidReason; detail: string };
 
-/** The sitemap protocol limit for one file that is not compressed: 50 MiB. */
-export const MAX_SITEMAP_BYTES = 52_428_800;
+/** The sitemap protocol limit for one file. The parser reads no more entries than this. */
+export const MAX_SITEMAP_ENTRIES = 50_000;
+/** The parser reads no more tags than this. A file inside the protocol limits has fewer. */
+const MAX_TAGS = 1_000_000;
+const CLOSE_ENTRY = /<\/(?:[\w.-]+:)?(?:url|sitemap)\s*>/g;
+const OPEN_ENTRY = /<(?:[\w.-]+:)?(?:url|sitemap)[\s>]/g;
+const ROOT_TAG = /<([A-Za-z_][\w.:-]*)/;
 const BYTE_ORDER_MARK = 0xfeff;
 const ARRAY_TAGS = new Set(['url', 'sitemap', 'link', 'image']);
 
@@ -54,14 +62,52 @@ function entries(parent: unknown, tag: string): Array<Record<string, unknown>> {
   return list.filter((item): item is Record<string, unknown> => item !== null && typeof item === 'object');
 }
 
-/** A body that the size cap cut has an open tag at the end. This keeps the complete entries before the cut. */
-function repairCut(xml: string): string | null {
-  const lastUrl = xml.lastIndexOf('</url>');
-  const lastSitemap = xml.lastIndexOf('</sitemap>');
-  if (lastUrl < 0 && lastSitemap < 0) return null;
-  return lastUrl > lastSitemap
-    ? `${xml.slice(0, lastUrl + '</url>'.length)}</urlset>`
-    : `${xml.slice(0, lastSitemap + '</sitemap>'.length)}</sitemapindex>`;
+interface EntryScan {
+  /** The index after the last complete entry that is inside the limits. -1 when there is none. */
+  lastComplete: number;
+  /** Set when the file has more entries or more tags than the limits. */
+  over: CutReason | null;
+}
+
+/**
+ * Finds the complete entries of a file before the XML parser makes a tree of it. The parser needs about
+ * 500 bytes of memory for each tag, so a small gzip file can need gigabytes. Each scan here is linear.
+ */
+function scanEntries(xml: string): EntryScan {
+  let end = xml.length;
+  let over: CutReason | null = null;
+  let tags = 0;
+  for (let at = xml.indexOf('<'); at >= 0; at = xml.indexOf('<', at + 1)) {
+    tags += 1;
+    if (tags > MAX_TAGS) {
+      end = at;
+      over = 'tags';
+      break;
+    }
+  }
+
+  let entries = 0;
+  let lastComplete = -1;
+  CLOSE_ENTRY.lastIndex = 0;
+  for (let match = CLOSE_ENTRY.exec(xml); match !== null; match = CLOSE_ENTRY.exec(xml)) {
+    if (match.index >= end) break;
+    entries += 1;
+    lastComplete = CLOSE_ENTRY.lastIndex;
+    if (entries === MAX_SITEMAP_ENTRIES) {
+      OPEN_ENTRY.lastIndex = lastComplete;
+      const next = OPEN_ENTRY.exec(xml);
+      if (next !== null && next.index < end) over = 'entries';
+      break;
+    }
+  }
+  return { lastComplete, over };
+}
+
+/** The complete entries of a file, with the end tag of the root element after them. */
+function closeAfterEntries(xml: string, scan: EntryScan): string | null {
+  const root = ROOT_TAG.exec(xml)?.[1];
+  if (scan.lastComplete < 0 || root === undefined) return null;
+  return `${xml.slice(0, scan.lastComplete)}</${root}>`;
 }
 
 function parseTextSitemap(body: string): ParsedSitemap {
@@ -86,11 +132,26 @@ export function parseSitemap(input: string): ParsedSitemap {
     return invalid('not_xml', 'The response is an HTML page, not a sitemap.');
   }
 
+  const scan = scanEntries(body);
+  let source = body;
+  if (scan.over !== null) {
+    const limited = closeAfterEntries(body, scan);
+    if (limited === null) {
+      return invalid(
+        'not_xml',
+        'The file is larger than the limits of the parser and has no complete entry.',
+      );
+    }
+    source = limited;
+  }
+  const cut = scan.over !== null ? { cut: scan.over } : {};
+
   let doc: Record<string, unknown>;
   try {
-    doc = parser.parse(body) as Record<string, unknown>;
+    doc = parser.parse(source) as Record<string, unknown>;
   } catch (err) {
-    const repaired = repairCut(body);
+    // A body that the size cap cut has an open tag at the end. This keeps the complete entries before it.
+    const repaired = scan.over === null ? closeAfterEntries(body, scan) : null;
     const reason = err instanceof Error ? err.message.slice(0, 120) : 'The XML does not parse.';
     if (repaired === null) return invalid('not_xml', reason);
     try {
@@ -114,7 +175,7 @@ export function parseSitemap(input: string): ParsedSitemap {
         images: count(entry.image),
       });
     }
-    return { kind: 'urlset', urls };
+    return { kind: 'urlset', urls, ...cut };
   }
   if (rootName === 'sitemapindex') {
     const sitemaps: SitemapRef[] = [];
@@ -124,7 +185,7 @@ export function parseSitemap(input: string): ParsedSitemap {
       const lastmod = text(entry.lastmod);
       sitemaps.push({ loc, ...(lastmod !== undefined ? { lastmod } : {}) });
     }
-    return { kind: 'index', sitemaps };
+    return { kind: 'index', sitemaps, ...cut };
   }
   if (rootName === undefined || rootName.toLowerCase() === 'html') {
     return invalid('not_xml', 'The response is not a sitemap document.');
@@ -135,10 +196,46 @@ export function parseSitemap(input: string): ParsedSitemap {
   );
 }
 
-/** Unpacks a gzip file (`.xml.gz`). Throws when the data is damaged or larger than `maxBytes`. */
-export function gunzipIfNeeded(body: Buffer, maxBytes: number = MAX_SITEMAP_BYTES): Buffer {
-  if (body.length >= 2 && body[0] === 0x1f && body[1] === 0x8b) {
-    return gunzipSync(body, { maxOutputLength: maxBytes });
+/**
+ * Unpacks a gzip file (`.xml.gz`) and stops at `maxBytes`. A body that is not gzip passes unchanged.
+ * A file that is larger than the cap, or that the transfer cut, gives its first part with `truncated` set.
+ * The function throws when no data unpacks.
+ */
+export function gunzipCapped(body: Buffer, maxBytes: number): Promise<{ body: Buffer; truncated: boolean }> {
+  if (!(body.length >= 2 && body[0] === 0x1f && body[1] === 0x8b)) {
+    return Promise.resolve({ body, truncated: false });
   }
-  return body;
+  return new Promise((resolve, reject) => {
+    const gunzip = createGunzip();
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    const finish = (truncated: boolean): void => {
+      if (done) return;
+      done = true;
+      gunzip.destroy();
+      resolve({ body: Buffer.concat(chunks), truncated });
+    };
+    gunzip.on('data', (chunk: Buffer) => {
+      if (done) return;
+      if (size + chunk.length > maxBytes) {
+        chunks.push(chunk.subarray(0, maxBytes - size));
+        finish(true);
+        return;
+      }
+      chunks.push(chunk);
+      size += chunk.length;
+    });
+    gunzip.on('end', () => finish(false));
+    gunzip.on('error', (err) => {
+      if (done) return;
+      if (size > 0) {
+        finish(true);
+        return;
+      }
+      done = true;
+      reject(err);
+    });
+    gunzip.end(body);
+  });
 }

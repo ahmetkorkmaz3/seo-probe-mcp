@@ -1,5 +1,5 @@
 // Starts the built server over stdio and calls each tool that needs no credentials against a real site.
-// Usage: npx tsx scripts/live-check.ts [url]     Example: npx tsx scripts/live-check.ts https://web.dev/
+// Usage: npx tsx scripts/live-check.ts [url]     Example: npx tsx scripts/live-check.ts https://example.com/
 // Add the word "slow" to also run pagespeed and lighthouse (they take up to one minute each).
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';

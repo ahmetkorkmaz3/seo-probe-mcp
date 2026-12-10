@@ -8,7 +8,10 @@ export interface Endpoints {
 export interface Config {
   /** Key for PageSpeed Insights and the Chrome UX Report. */
   googleApiKey: string | undefined;
-  /** When false, a tool refuses private network addresses. Loopback stays open. */
+  /**
+   * When false, a tool refuses private network addresses. A loopback address stays open for a call that
+   * starts with a loopback URL.
+   */
   allowPrivate: boolean;
   chromePath: string | undefined;
   chromeFlags: string[];

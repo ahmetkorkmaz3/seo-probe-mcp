@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createHttpClient } from '../../src/net/fetch.js';
 import { connect, type TestClient, testConfig } from '../helpers/client.js';
 import { type Route, type Site, startSite } from '../helpers/site.js';
 
@@ -347,5 +349,142 @@ describe('sitemap', () => {
       total_urls: 0,
     });
     expect(result.data.files).toMatchObject([{ kind: 'error', error: 'status_404' }]);
+  });
+});
+
+describe('limits, robots.txt faults and loopback addresses', () => {
+  const codesOf = (data: Record<string, unknown>): string[] =>
+    (data.issues as Array<{ code: string }>).map((issue) => issue.code);
+
+  it('reads the first 50,000 URLs of a gzip sitemap that unpacks to many more', async () => {
+    await start({
+      '/big.xml.gz': (req, res) => {
+        const entry = `<url><loc>http://${req.headers.host}/p</loc></url>`;
+        res.writeHead(200, { 'content-type': 'application/gzip' });
+        res.end(gzipSync(Buffer.from(`<urlset>${entry.repeat(400_000)}</urlset>`)));
+      },
+    });
+    const result = await mcp.call('sitemap', { url: site.url('/big.xml.gz'), sample: 0 });
+    expect(result.isError).toBe(false);
+    const files = result.data.files as Array<Record<string, unknown>>;
+    expect(files[0]).toMatchObject({ kind: 'urlset', url_count: 50_000, truncated: true, error: null });
+    expect(result.data.total_urls).toBe(50_000);
+    expect(result.data.truncated).toBe(true);
+    expect(codesOf(result.data)).toEqual(expect.arrayContaining(['too_many_urls', 'file_truncated']));
+  });
+
+  it('reads the complete entries of a gzip sitemap that the size cap cut', async () => {
+    const xml = `<urlset>${Array.from({ length: 5000 }, (_, i) => `<url><loc>https://www.example.com/${i}</loc></url>`).join('')}</urlset>`;
+    const packed = gzipSync(Buffer.from(xml));
+    await start({
+      '/cut.xml.gz': {
+        headers: { 'content-type': 'application/gzip' },
+        body: packed.subarray(0, Math.floor(packed.length / 2)),
+      },
+    });
+    const result = await mcp.call('sitemap', { url: site.url('/cut.xml.gz'), sample: 0 });
+    const files = result.data.files as Array<Record<string, unknown>>;
+    expect(files[0]).toMatchObject({ kind: 'urlset', truncated: true, error: null });
+    expect(files[0]?.url_count).toBeGreaterThan(100);
+  });
+
+  it('reports a robots.txt server error as a block, in page_audit and in check_urls', async () => {
+    await start({
+      '/robots.txt': { status: 503, body: 'down' },
+      '/p': { body: page('<meta name="description" content="x">') },
+    });
+    const audit = await mcp.call('page_audit', { url: site.url('/p') });
+    expect(audit.data).toMatchObject({
+      status: 200,
+      indexable: false,
+      indexability_reasons: ['robots_txt_unavailable'],
+      robots_txt_allowed: false,
+    });
+    expect(codesOf(audit.data)).toContain('robots_txt_unavailable');
+
+    const batch = await mcp.call('check_urls', { urls: [site.url('/p')] });
+    const rows = batch.data.results as Array<Record<string, unknown>>;
+    expect(rows[0]).toMatchObject({ indexable: false, reasons: ['robots_txt_unavailable'] });
+
+    const robots = await mcp.call('robots', { url: site.url('/'), test_paths: ['/p'] });
+    expect((robots.data.tests as Array<{ allowed: boolean }>)[0]?.allowed).toBe(false);
+  });
+
+  it('gives 100 hreflang links and the count of all of them', async () => {
+    await start({
+      '/tr': (req, res) => {
+        const origin = `http://${req.headers.host}`;
+        const links = Array.from(
+          { length: 120 },
+          (_, i) => `<link rel="alternate" hreflang="en-x${i}" href="${origin}/l${i}">`,
+        );
+        links.push(
+          `<link rel="alternate" hreflang="tr" href="${origin}/tr">`,
+          `<link rel="alternate" hreflang="x-default" href="${origin}/tr">`,
+        );
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        res.end(page(links.join('')));
+      },
+    });
+    const result = await mcp.call('page_audit', { url: site.url('/tr') });
+    const pageData = result.data.page as { hreflang: unknown[]; hreflang_count: number };
+    expect(pageData.hreflang).toHaveLength(100);
+    expect(pageData.hreflang_count).toBe(122);
+    expect(codesOf(result.data)).not.toContain('hreflang_no_self');
+    expect(codesOf(result.data)).not.toContain('hreflang_no_x_default');
+  });
+
+  it('audits a page with 40,000 open tags that never close in less than 2 seconds', async () => {
+    await start({ '/deep': { body: `<title>Derin</title>${'<div>'.repeat(40_000)}` } });
+    const started = performance.now();
+    const result = await mcp.call('page_audit', { url: site.url('/deep') });
+    expect(performance.now() - started).toBeLessThan(2000);
+    expect((result.data.page as { title: string }).title).toBe('Derin');
+  });
+
+  it('does not fetch a loopback URL that the sitemap of a public site lists', async () => {
+    site = await startSite({ '/child.xml': { body: '<urlset></urlset>' }, '/admin': { body: page('') } });
+    const local = site;
+    const files: Record<string, string> = {
+      'https://public.example/sitemap.xml': `<sitemapindex><sitemap><loc>${local.url('/child.xml')}</loc></sitemap><sitemap><loc>https://public.example/urls.xml</loc></sitemap></sitemapindex>`,
+      'https://public.example/urls.xml': `<urlset><url><loc>${local.url('/admin')}</loc></url></urlset>`,
+    };
+    const config = testConfig();
+    const http = createHttpClient(config, {
+      lookup: async (host) => (host === 'public.example' ? ['93.184.216.34'] : ['127.0.0.1']),
+      fetch: (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+        const url = String(input);
+        const body = files[url];
+        if (body !== undefined) {
+          return new Response(body, { status: 200, headers: { 'content-type': 'application/xml' } });
+        }
+        if (url.startsWith('https://public.example/')) return new Response('not found', { status: 404 });
+        return fetch(input, init);
+      }) as typeof fetch,
+    });
+    mcp = await connect(config, { http });
+    const result = await mcp.call('sitemap', {
+      url: 'https://public.example/sitemap.xml',
+      sample: 5,
+      check_sample: true,
+    });
+    expect(result.isError).toBe(false);
+    const rows = result.data.files as Array<Record<string, unknown>>;
+    expect(rows.find((row) => row.url === local.url('/child.xml'))).toMatchObject({
+      kind: 'error',
+      error: 'host_not_allowed',
+    });
+    const checks = result.data.checks as Array<{ url: string; error: { code: string } | null }>;
+    expect(checks).toHaveLength(1);
+    expect(checks[0]?.error?.code).toBe('HOST_NOT_ALLOWED');
+    expect(local.requests).toHaveLength(0);
+  });
+
+  it('reads the sitemap of a loopback site and checks its sample', async () => {
+    await start();
+    const result = await mcp.call('sitemap', { url: site.url('/'), sample: 2, check_sample: true });
+    const checks = result.data.checks as Array<{ status: number | null }>;
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.every((check) => check.status !== null)).toBe(true);
   });
 });

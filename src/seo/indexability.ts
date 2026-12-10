@@ -1,3 +1,5 @@
+import { comparableUrl } from './url.js';
+
 export interface IndexabilityInput {
   status: number;
   robotsMeta: string | null;
@@ -6,12 +8,17 @@ export interface IndexabilityInput {
   finalUrl: string;
   /** The robots.txt answer for Googlebot. `null` when the caller did not examine robots.txt. */
   robotsAllowed: boolean | null;
+  /** True when robots.txt gave a server error or the status 429. Google then crawls no URL of the site. */
+  robotsUnavailable?: boolean;
 }
 
 export interface Indexability {
   /** True when no signal on the page or in the response stops a search engine from indexing it. */
   indexable: boolean;
-  /** `status_<code>`, `blocked_by_robots_txt`, `noindex_meta`, `noindex_header`, `canonical_elsewhere`. */
+  /**
+   * `status_<code>`, `robots_txt_unavailable`, `blocked_by_robots_txt`, `noindex_meta`, `noindex_header`,
+   * `canonical_elsewhere`.
+   */
   reasons: string[];
 }
 
@@ -24,10 +31,10 @@ const VALUE_DIRECTIVES = new Set([
 ]);
 
 function hasNoindex(directives: string): boolean {
+  // Some pages put spaces and no commas between the directives. Google reads these tags also.
   return directives
     .toLowerCase()
-    .split(',')
-    .map((token) => token.trim())
+    .split(/[,\s]+/)
     .some((token) => token === 'noindex' || token === 'none');
 }
 
@@ -50,24 +57,15 @@ function headerHasNoindex(header: string): boolean {
   return false;
 }
 
-function withoutFragment(url: string): string {
-  try {
-    const parsed = new URL(url);
-    parsed.hash = '';
-    return parsed.href;
-  } catch {
-    return url;
-  }
-}
-
 /** Says if a page is indexable, from the response status, the robots signals and the canonical link. */
 export function judgeIndexability(input: IndexabilityInput): Indexability {
   const reasons: string[] = [];
   if (input.status !== 200) reasons.push(`status_${input.status}`);
-  if (input.robotsAllowed === false) reasons.push('blocked_by_robots_txt');
+  if (input.robotsUnavailable) reasons.push('robots_txt_unavailable');
+  else if (input.robotsAllowed === false) reasons.push('blocked_by_robots_txt');
   if (input.robotsMeta && hasNoindex(input.robotsMeta)) reasons.push('noindex_meta');
   if (input.xRobotsTag && headerHasNoindex(input.xRobotsTag)) reasons.push('noindex_header');
-  if (input.canonical && withoutFragment(input.canonical) !== withoutFragment(input.finalUrl)) {
+  if (input.canonical && comparableUrl(input.canonical) !== comparableUrl(input.finalUrl)) {
     reasons.push('canonical_elsewhere');
   }
   return { indexable: reasons.length === 0, reasons };
