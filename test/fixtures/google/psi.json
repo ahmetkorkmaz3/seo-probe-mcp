@@ -1,0 +1,341 @@
+{
+  "captchaResult": "CAPTCHA_NOT_NEEDED",
+  "kind": "pagespeedonline#result",
+  "id": "https://www.example.com/",
+  "loadingExperience": {
+    "id": "https://www.example.com/",
+    "metrics": {
+      "CUMULATIVE_LAYOUT_SHIFT_SCORE": {
+        "percentile": 12,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "AVERAGE"
+      },
+      "EXPERIMENTAL_TIME_TO_FIRST_BYTE": {
+        "percentile": 950,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "AVERAGE"
+      },
+      "FIRST_CONTENTFUL_PAINT_MS": {
+        "percentile": 1700,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "FAST"
+      },
+      "INTERACTION_TO_NEXT_PAINT": {
+        "percentile": 180,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "FAST"
+      },
+      "LARGEST_CONTENTFUL_PAINT_MS": {
+        "percentile": 4300,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "SLOW"
+      }
+    },
+    "overall_category": "SLOW",
+    "initial_url": "https://www.example.com/"
+  },
+  "originLoadingExperience": {
+    "id": "https://www.example.com",
+    "metrics": {
+      "CUMULATIVE_LAYOUT_SHIFT_SCORE": {
+        "percentile": 5,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "FAST"
+      },
+      "LARGEST_CONTENTFUL_PAINT_MS": {
+        "percentile": 2400,
+        "distributions": [
+          {
+            "min": 0,
+            "max": 1,
+            "proportion": 0.6
+          },
+          {
+            "min": 1,
+            "max": 2,
+            "proportion": 0.3
+          },
+          {
+            "min": 2,
+            "proportion": 0.1
+          }
+        ],
+        "category": "FAST"
+      }
+    },
+    "overall_category": "FAST",
+    "initial_url": "https://www.example.com/"
+  },
+  "lighthouseResult": {
+    "requestedUrl": "https://www.example.com/",
+    "finalUrl": "https://www.example.com/",
+    "finalDisplayedUrl": "https://www.example.com/",
+    "lighthouseVersion": "13.0.1",
+    "fetchTime": "2026-12-10T09:00:00.000Z",
+    "configSettings": {
+      "formFactor": "mobile",
+      "locale": "en-US"
+    },
+    "runWarnings": [
+      "The page loaded too slowly to finish within the time limit."
+    ],
+    "categories": {
+      "performance": {
+        "id": "performance",
+        "title": "Performance",
+        "score": 0.46,
+        "auditRefs": [
+          {
+            "id": "first-contentful-paint",
+            "weight": 10,
+            "group": "metrics",
+            "acronym": "FCP"
+          },
+          {
+            "id": "largest-contentful-paint",
+            "weight": 25,
+            "group": "metrics",
+            "acronym": "LCP"
+          },
+          {
+            "id": "total-blocking-time",
+            "weight": 30,
+            "group": "metrics",
+            "acronym": "TBT"
+          },
+          {
+            "id": "cumulative-layout-shift",
+            "weight": 25,
+            "group": "metrics",
+            "acronym": "CLS"
+          },
+          {
+            "id": "speed-index",
+            "weight": 10,
+            "group": "metrics",
+            "acronym": "SI"
+          },
+          {
+            "id": "unused-javascript",
+            "weight": 0,
+            "group": "diagnostics"
+          },
+          {
+            "id": "render-blocking-insight",
+            "weight": 0,
+            "group": "insights"
+          },
+          {
+            "id": "image-delivery-insight",
+            "weight": 0,
+            "group": "insights"
+          },
+          {
+            "id": "interactive",
+            "weight": 0,
+            "group": "hidden"
+          }
+        ]
+      },
+      "seo": {
+        "id": "seo",
+        "title": "SEO",
+        "score": 0.92,
+        "auditRefs": [
+          {
+            "id": "document-title",
+            "weight": 1,
+            "group": "seo-content"
+          },
+          {
+            "id": "meta-description",
+            "weight": 1,
+            "group": "seo-content"
+          },
+          {
+            "id": "structured-data",
+            "weight": 0
+          }
+        ]
+      }
+    },
+    "audits": {
+      "first-contentful-paint": {
+        "id": "first-contentful-paint",
+        "title": "First Contentful Paint",
+        "score": 0.5,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 2814.5,
+        "displayValue": "2.8 s"
+      },
+      "largest-contentful-paint": {
+        "id": "largest-contentful-paint",
+        "title": "Largest Contentful Paint",
+        "score": 0.11,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 6234.1,
+        "displayValue": "6.2 s"
+      },
+      "total-blocking-time": {
+        "id": "total-blocking-time",
+        "title": "Total Blocking Time",
+        "score": 0.6,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 487.5,
+        "displayValue": "490 ms"
+      },
+      "cumulative-layout-shift": {
+        "id": "cumulative-layout-shift",
+        "title": "Cumulative Layout Shift",
+        "score": 0.94,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 0.0834,
+        "displayValue": "0.083"
+      },
+      "speed-index": {
+        "id": "speed-index",
+        "title": "Speed Index",
+        "score": 0.6,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 5120.9,
+        "displayValue": "5.1 s"
+      },
+      "interactive": {
+        "id": "interactive",
+        "title": "Time to Interactive",
+        "score": 0.3,
+        "scoreDisplayMode": "numeric",
+        "numericValue": 9000
+      },
+      "unused-javascript": {
+        "id": "unused-javascript",
+        "title": "Reduce unused JavaScript",
+        "score": 0.5,
+        "scoreDisplayMode": "metricSavings",
+        "displayValue": "Est savings of 310 KiB"
+      },
+      "render-blocking-insight": {
+        "id": "render-blocking-insight",
+        "title": "Render blocking requests",
+        "score": 0,
+        "scoreDisplayMode": "metricSavings",
+        "displayValue": "Est savings of 600 ms"
+      },
+      "image-delivery-insight": {
+        "id": "image-delivery-insight",
+        "title": "Improve image delivery",
+        "score": 1,
+        "scoreDisplayMode": "metricSavings"
+      },
+      "document-title": {
+        "id": "document-title",
+        "title": "Document has a `<title>` element",
+        "score": 1,
+        "scoreDisplayMode": "binary"
+      },
+      "meta-description": {
+        "id": "meta-description",
+        "title": "Document does not have a meta description",
+        "score": 0,
+        "scoreDisplayMode": "binary"
+      },
+      "structured-data": {
+        "id": "structured-data",
+        "title": "Structured data is valid",
+        "score": null,
+        "scoreDisplayMode": "manual"
+      }
+    }
+  },
+  "analysisUTCTimestamp": "2026-12-10T09:00:05.000Z"
+}

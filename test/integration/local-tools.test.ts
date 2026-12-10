@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHttpClient } from '../../src/net/fetch.js';
 import { connect, type TestClient, testConfig } from '../helpers/client.js';
 import { type Route, type Site, startSite } from '../helpers/site.js';
 
@@ -55,8 +54,7 @@ let mcp: TestClient;
 
 async function start(routes: Record<string, Route> = ROUTES): Promise<void> {
   site = await startSite(routes);
-  const config = testConfig();
-  mcp = await connect({ config, http: createHttpClient(config) });
+  mcp = await connect(testConfig());
 }
 
 afterEach(async () => {

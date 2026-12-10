@@ -1,6 +1,8 @@
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { type Config, DEFAULT_ENDPOINTS } from '../../src/config.js';
+import { createGoogleApi } from '../../src/google/api.js';
+import { createHttpClient } from '../../src/net/fetch.js';
 import { createServer, type ServerDeps } from '../../src/server.js';
 
 export interface ToolCallResult {
@@ -29,8 +31,14 @@ export function testConfig(overrides: Partial<Config> = {}): Config {
   };
 }
 
-/** Connects an MCP client to a server in the same process. */
-export async function connect(deps: ServerDeps): Promise<TestClient> {
+/** Connects an MCP client to a server in the same process. A test can replace each dependency. */
+export async function connect(config: Config, overrides: Partial<ServerDeps> = {}): Promise<TestClient> {
+  const deps: ServerDeps = {
+    config,
+    http: createHttpClient(config),
+    google: createGoogleApi(config),
+    ...overrides,
+  };
   const server = createServer(deps);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);

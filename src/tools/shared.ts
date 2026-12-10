@@ -1,6 +1,8 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 import { ToolError } from '../errors/tool-error.js';
 import { type FetchedPage, type HttpClient, USER_AGENT_PRESETS, type UserAgentPreset } from '../net/fetch.js';
+import { classifyAddress } from '../net/guard.js';
 import { decodeBody, extractSignals, type PageSignals } from '../seo/html.js';
 import { type Indexability, judgeIndexability } from '../seo/indexability.js';
 import { parseRobots, type RobotsFile, testRobots } from '../seo/robots.js';
@@ -49,6 +51,22 @@ export function originOf(raw: string): string {
     });
   }
   return url.origin;
+}
+
+const LOCAL_NAME = /(^|\.)(localhost|local|test|internal|lan|home|example|invalid)$/;
+
+/** Throws INVALID_PARAMS when a server of Google cannot reach the host of the URL. */
+export function assertPublicHost(raw: string, service: string): void {
+  const host = new URL(raw.trim()).hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  const isAddress = isIP(host) !== 0;
+  const local = isAddress ? classifyAddress(host) !== 'public' : !host.includes('.') || LOCAL_NAME.test(host);
+  if (!local) return;
+  throw new ToolError({
+    code: 'INVALID_PARAMS',
+    message: `${service} runs on servers of Google. They cannot reach the host "${host}".`,
+    likelyCause: 'The URL points to this machine or to a private network.',
+    nextActions: ['Use the lighthouse tool for this URL. It runs Chrome on this machine.'],
+  });
 }
 
 /** Runs `fn` for each item, at most `limit` at a time. The results keep the order of the items. */
