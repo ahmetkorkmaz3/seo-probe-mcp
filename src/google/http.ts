@@ -13,8 +13,10 @@ export interface GoogleCall {
   accept?: number[];
   /** A next action for a quota error. */
   quotaHint?: string;
-  /** A next action for a 401 or 403 answer. */
-  permissionHint?: string;
+  /** Next actions for a 401 or 403 answer. */
+  permissionHints?: [string, ...string[]];
+  /** Next actions for other 4xx answers, for example a parameter that the API did not accept. */
+  clientHints?: [string, ...string[]];
   /** Values that must not show in an error message, for example the API key. */
   secrets?: string[];
 }
@@ -73,25 +75,23 @@ function toError(call: GoogleCall, status: number, json: unknown): ToolError {
       code: 'GOOGLE_PERMISSION_DENIED',
       message: `The ${call.api} API refused the credentials (status ${status}).${quote}`,
       likelyCause: 'The key or the account has no access to this API or to this resource.',
-      nextActions: [
-        call.permissionHint ?? `Make sure that the ${call.api} API is on in the Google Cloud project.`,
+      nextActions: call.permissionHints ?? [
+        `Make sure that the ${call.api} API is on in the Google Cloud project.`,
       ],
       details,
     });
   }
+  const serverFault = status >= 500;
   return new ToolError({
     code: 'GOOGLE_API_ERROR',
     message: `The ${call.api} API answered with the status ${status}.${quote}`,
-    likelyCause:
-      status >= 500
-        ? 'The API had a fault, or the test of the page failed.'
-        : 'The API did not accept a parameter.',
-    retryable: status >= 500,
-    nextActions: [
-      status >= 500
-        ? 'Do the call again one time. If it fails again, examine the URL in a browser.'
-        : 'Read the message of Google, correct the parameters, then do the call again.',
-    ],
+    likelyCause: serverFault
+      ? 'The API had a fault, or the test of the page failed.'
+      : 'The API did not accept a parameter.',
+    retryable: serverFault,
+    nextActions: serverFault
+      ? ['Do the call again one time. If it fails again, examine the URL in a browser.']
+      : (call.clientHints ?? ['Read the message of Google, correct the parameters, then do the call again.']),
     details,
   });
 }

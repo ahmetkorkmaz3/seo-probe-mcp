@@ -44,8 +44,9 @@ export async function queryCrux(ctx: GoogleContext, params: CruxParams): Promise
       timeoutMs: CRUX_TIMEOUT_MS,
       accept: [404],
       quotaHint: 'The Chrome UX Report API permits 150 calls in one minute for each project.',
-      permissionHint:
+      permissionHints: [
         'Ask the user to turn on the Chrome UX Report API for the Google Cloud project of the key.',
+      ],
     },
     ctx.fetch,
   );

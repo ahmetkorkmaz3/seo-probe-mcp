@@ -42,8 +42,10 @@ export async function runPagespeed(ctx: GoogleContext, params: PagespeedParams):
       quotaHint: key
         ? 'The key reached its quota. Examine the quota of the PageSpeed Insights API in Google Cloud Console.'
         : 'Set SEO_PROBE_GOOGLE_API_KEY to a Google API key. A call with no key uses a small quota that all users share.',
-      permissionHint:
-        'Make sure that the PageSpeed Insights API is on for the project of the key, and that the key has no limit that blocks it.',
+      permissionHints: [
+        'Make sure that the PageSpeed Insights API is on for the Google Cloud project of the key.',
+        'Make sure that the key has no API limit or address limit that blocks this call.',
+      ],
     },
     ctx.fetch,
   );
