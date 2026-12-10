@@ -71,6 +71,24 @@ describe('HttpClient.get', () => {
     });
   });
 
+  it('gives the part of a slow body that came before the time limit, when the caller asks for it', async () => {
+    site = await startSite({
+      '/slow-body': (_req, res) => {
+        res.writeHead(200, { 'content-type': 'application/xml' });
+        res.write('<urlset><url><loc>https://x.test/a</loc></url>');
+        // The response never ends.
+      },
+    });
+    const client = createHttpClient({ allowPrivate: false, fetchTimeoutMs: 5000, maxBodyBytes: 1000 });
+    const page = await client.get(site.url('/slow-body'), { timeoutMs: 300, partialOnTimeout: true });
+    expect(page.status).toBe(200);
+    expect(page.truncated).toBe(true);
+    expect(page.body.toString('utf8')).toBe('<urlset><url><loc>https://x.test/a</loc></url>');
+    await expect(client.get(site.url('/slow-body'), { timeoutMs: 300 })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+  });
+
   it('cuts a body at the size cap and sets truncated', async () => {
     site = await startSite({ '/big': { body: 'x'.repeat(50_000) } });
     const page = await createHttpClient(BASE).get(site.url('/big'), { maxBytes: 1000 });

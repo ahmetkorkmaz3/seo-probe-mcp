@@ -47,6 +47,11 @@ export interface GetOptions {
   timeoutMs?: number;
   maxRedirects?: number;
   accept?: string;
+  /**
+   * When true, a body that is not complete at the time limit is a result: the part that came, with
+   * `truncated` set. The default is a TIMEOUT error.
+   */
+  partialOnTimeout?: boolean;
 }
 
 export interface HttpClient {
@@ -60,8 +65,7 @@ export interface HttpClientDeps {
 
 function fetchError(err: unknown, url: string, timeoutMs: number): ToolError {
   if (err instanceof ToolError) return err;
-  const name = err instanceof Error ? err.name : '';
-  if (name === 'TimeoutError' || name === 'AbortError') {
+  if (isAbort(err)) {
     return new ToolError({
       code: 'TIMEOUT',
       message: `The request to ${url} did not finish in ${timeoutMs} ms.`,
@@ -87,13 +91,28 @@ function fetchError(err: unknown, url: string, timeoutMs: number): ToolError {
   });
 }
 
-async function readBody(res: Response, maxBytes: number): Promise<{ body: Buffer; truncated: boolean }> {
+const isAbort = (err: unknown): boolean =>
+  err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+
+async function readBody(
+  res: Response,
+  maxBytes: number,
+  partialOnTimeout: boolean,
+): Promise<{ body: Buffer; truncated: boolean }> {
   if (!res.body) return { body: Buffer.alloc(0), truncated: false };
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let step: Awaited<ReturnType<typeof reader.read>>;
+    try {
+      step = await reader.read();
+    } catch (err) {
+      if (partialOnTimeout && size > 0 && isAbort(err))
+        return { body: Buffer.concat(chunks), truncated: true };
+      throw err;
+    }
+    const { done, value } = step;
     if (done) return { body: Buffer.concat(chunks), truncated: false };
     if (size + value.byteLength > maxBytes) {
       chunks.push(value.subarray(0, maxBytes - size));
@@ -163,7 +182,7 @@ export function createHttpClient(
         }
 
         try {
-          const { body, truncated } = await readBody(res, maxBytes);
+          const { body, truncated } = await readBody(res, maxBytes, opts.partialOnTimeout === true);
           return {
             url: first,
             finalUrl: current,

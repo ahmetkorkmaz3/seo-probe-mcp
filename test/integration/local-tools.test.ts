@@ -300,6 +300,42 @@ describe('sitemap', () => {
     expect(codes).toContain('sitemap_not_found');
   });
 
+  it('keeps the complete entries of a file that is too slow, and stops at the time limit', async () => {
+    await mcp.close();
+    await site.close();
+    site = await startSite({
+      '/sitemap.xml': withOrigin(
+        'application/xml',
+        (origin) =>
+          `<sitemapindex>${[1, 2, 3, 4, 5, 6, 7]
+            .map((n) => `<sitemap><loc>${origin}/slow-${n}.xml</loc></sitemap>`)
+            .join('')}</sitemapindex>`,
+      ),
+      ...Object.fromEntries(
+        [1, 2, 3, 4, 5, 6, 7].map((n) => [
+          `/slow-${n}.xml`,
+          (req: IncomingMessage, res: ServerResponse) => {
+            res.writeHead(200, { 'content-type': 'application/xml' });
+            // The response never ends.
+            res.write(`<urlset><url><loc>http://${req.headers.host}/page-${n}</loc></url><url><loc>http://`);
+          },
+        ]),
+      ),
+    });
+    // One file gets 2 x 150 ms. All files together get 4 x 150 ms.
+    mcp = await connect(testConfig({ fetchTimeoutMs: 150 }));
+    const result = await mcp.call('sitemap', { url: site.url('/sitemap.xml'), sample: 0 });
+    expect(result.isError).toBe(false);
+    const files = result.data.files as Array<{ kind: string; url_count: number; truncated: boolean }>;
+    expect(files[0]).toMatchObject({ kind: 'index', child_count: 7 });
+    expect(files[1]).toMatchObject({ kind: 'urlset', url_count: 1, truncated: true, error: null });
+    expect(files.length).toBeLessThan(8);
+    expect(result.data.files_skipped).toBeGreaterThan(0);
+    expect(result.data.truncated).toBe(true);
+    const codes = (result.data.issues as Array<{ code: string }>).map((issue) => issue.code);
+    expect(codes).toEqual(expect.arrayContaining(['file_truncated', 'time_limit']));
+  });
+
   it('tries /sitemap.xml when robots.txt names no sitemap', async () => {
     await mcp.close();
     await site.close();

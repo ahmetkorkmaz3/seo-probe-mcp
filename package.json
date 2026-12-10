@@ -42,7 +42,7 @@
     "lint": "biome check .",
     "format": "biome format --write .",
     "test": "vitest run",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:e2e": "npm run build && vitest run --config vitest.e2e.config.ts",
     "smoke": "npm run build && tsx scripts/smoke-stdio.ts",
     "prepublishOnly": "npm run build"
   },

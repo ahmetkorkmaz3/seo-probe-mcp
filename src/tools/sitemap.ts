@@ -24,7 +24,10 @@ import {
 
 /** Size cap for one sitemap file on the wire. A larger file gives the entries before the cut. */
 const FILE_MAX_BYTES = 15_000_000;
-const FILE_TIMEOUT_MS = 30_000;
+/** One file gets this many times the page time limit (30 seconds with the default configuration). */
+const FILE_TIME_FACTOR = 2;
+/** All files together get this many times the page time limit (60 seconds with the default configuration). */
+const TOTAL_TIME_FACTOR = 4;
 const FILE_CONCURRENCY = 3;
 const CHECK_CONCURRENCY = 5;
 const MAX_DEPTH = 3;
@@ -224,10 +227,18 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
           oversized: [],
         };
 
+        const fileTimeoutMs = deps.config.fetchTimeoutMs * FILE_TIME_FACTOR;
+        const totalTimeMs = deps.config.fetchTimeoutMs * TOTAL_TIME_FACTOR;
+        const deadline = Date.now() + totalTimeMs;
+        /** Too little time for one more file. */
+        const outOfTime = (): boolean => deadline - Date.now() < fileTimeoutMs / 4;
+
+        // Gives null when the time limit of the call came before the fetch started.
         const readFile = async (target: {
           url: string;
           depth: number;
-        }): Promise<{ row: FileRow; children: string[] }> => {
+        }): Promise<{ row: FileRow; children: string[] } | null> => {
+          if (outOfTime()) return null;
           const row: FileRow = {
             url: target.url,
             kind: 'error',
@@ -243,7 +254,9 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
             const page = await deps.http.get(target.url, {
               userAgent: args.user_agent,
               maxBytes: FILE_MAX_BYTES,
-              timeoutMs: Math.max(deps.config.fetchTimeoutMs, FILE_TIMEOUT_MS),
+              timeoutMs: Math.min(fileTimeoutMs, deadline - Date.now()),
+              // A large file from a slow server gives the entries that came before the time limit.
+              partialOnTimeout: true,
               accept: 'application/xml,text/xml,text/plain,*/*;q=0.8',
             });
             if (page.status !== 200) {
@@ -330,15 +343,20 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
         const files: FileRow[] = [];
         const seen = new Set(entries.urls);
         let queue = entries.urls.map((url) => ({ url, depth: 0 }));
-        let skipped = Math.max(0, entries.listed - entries.urls.length);
+        let skippedByCap = Math.max(0, entries.listed - entries.urls.length);
+        let skippedByTime = 0;
         while (queue.length > 0) {
           const room = args.max_sitemaps - files.length;
           const batch = queue.slice(0, Math.max(0, room));
-          skipped += queue.length - batch.length;
+          skippedByCap += queue.length - batch.length;
           if (batch.length === 0) break;
           const done = await mapLimit(batch, FILE_CONCURRENCY, readFile);
           const next: Array<{ url: string; depth: number }> = [];
           for (const [index, item] of done.entries()) {
+            if (item === null) {
+              skippedByTime += 1;
+              continue;
+            }
             files.push(item.row);
             const depth = (batch[index]?.depth ?? 0) + 1;
             for (const child of item.children) {
@@ -349,6 +367,7 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
           }
           queue = next;
         }
+        const skipped = skippedByCap + skippedByTime;
 
         const uniqueUrls = [...totals.unique];
         const sample = sampleOf(uniqueUrls, args.sample);
@@ -442,11 +461,26 @@ export function registerSitemap(server: McpServer, deps: ServerDeps): void {
             `${totals.total - totals.withLastmod} of ${totals.total} URL(s) have no lastmod.`,
           );
         }
-        if (skipped > 0) {
+        if (skippedByCap > 0) {
           add(
             'files_skipped',
             'info',
-            `The tool did not fetch ${skipped} sitemap file(s). Increase max_sitemaps to read them.`,
+            `The tool did not fetch ${skippedByCap} sitemap file(s). Increase max_sitemaps to read them.`,
+          );
+        }
+        if (skippedByTime > 0) {
+          add(
+            'time_limit',
+            'info',
+            `The tool stopped after ${Math.round(totalTimeMs / 1000)} seconds and did not fetch ${skippedByTime} sitemap file(s). Call the tool with the URL of one sitemap file to read it.`,
+          );
+        }
+        const cut = files.filter((file) => file.truncated);
+        if (cut.length > 0) {
+          add(
+            'file_truncated',
+            'info',
+            `${cut.length} file(s) were larger than the size cap or slower than the time limit: ${some(cut.map((file) => file.url))}. The counts for these files are a lower limit.`,
           );
         }
         if (totals.total > totals.tracked + totals.invalidLoc) {
