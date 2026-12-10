@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { type Config, DEFAULT_ENDPOINTS } from '../../src/config.js';
 import { createGoogleApi } from '../../src/google/api.js';
+import { createLighthouseRunner } from '../../src/lighthouse/run.js';
 import { createHttpClient } from '../../src/net/fetch.js';
 import { createServer, type ServerDeps } from '../../src/server.js';
 
@@ -37,6 +38,7 @@ export async function connect(config: Config, overrides: Partial<ServerDeps> = {
     config,
     http: createHttpClient(config),
     google: createGoogleApi(config),
+    lighthouse: createLighthouseRunner(config),
     ...overrides,
   };
   const server = createServer(deps);
