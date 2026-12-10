@@ -1,0 +1,38 @@
+name: Bug report
+description: A tool gives a wrong result or does not work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Do not put an API key, an access token, or real Search Console data in this form. For a security problem, read SECURITY.md.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool
+      placeholder: page_audit
+    validations:
+      required: true
+  - type: textarea
+    id: call
+    attributes:
+      label: Arguments and result
+      description: The arguments of the call and the result that you got.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `node dist/index.js doctor`
+      render: text
+  - type: input
+    id: client
+    attributes:
+      label: MCP client and version
+      placeholder: Claude Code 2.x

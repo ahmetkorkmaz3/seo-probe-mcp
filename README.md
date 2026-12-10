@@ -12,7 +12,7 @@ The agent calls `page_audit` for the page, `robots` for the crawl rules, and `gs
 
 Stdio transport. TypeScript. All 11 tools only read.
 
-Contents: [Why use it](#why-use-it) · [Tools](#tools) · [Quick start](#quick-start) · [Google setup](#google-setup) · [Configuration](#configuration) · [Example result](#example-result) · [Errors](#errors) · [Limits](#limits) · [Safety](#safety) · [Development](#development)
+Contents: [Why use it](#why-use-it) · [Tools](#tools) · [Quick start](#quick-start) · [Google setup](#google-setup) · [Configuration](#configuration) · [Example result](#example-result) · [Errors](#errors) · [Limits](#limits) · [Safety](#safety) · [Development](#development) · [Contributing](#contributing)
 
 ## Why use it
 
@@ -246,6 +246,10 @@ npx tsx scripts/live-check.ts https://example.com/
 Add the word `slow` to the command to also run `pagespeed` and `lighthouse`.
 
 The design and the implementation plan are in [docs/superpowers](docs/superpowers). The prose in this repository obeys ASD-STE100 Simplified Technical English.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, read [SECURITY.md](SECURITY.md).
 
 ## License
 
