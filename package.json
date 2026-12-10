@@ -1,0 +1,66 @@
+{
+  "name": "seo-probe-mcp",
+  "version": "0.1.0",
+  "description": "MCP server with read-only SEO tools: PageSpeed Insights, Chrome UX Report, Lighthouse, Search Console, and page, sitemap and robots.txt checks.",
+  "license": "MIT",
+  "author": "Ahmet Korkmaz",
+  "type": "module",
+  "mcpName": "io.github.ahmetkorkmaz3/seo-probe-mcp",
+  "bin": {
+    "seo-probe-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.19"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmetkorkmaz3/seo-probe-mcp.git"
+  },
+  "homepage": "https://github.com/ahmetkorkmaz3/seo-probe-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/ahmetkorkmaz3/seo-probe-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "seo",
+    "lighthouse",
+    "pagespeed",
+    "core-web-vitals",
+    "search-console",
+    "sitemap",
+    "robots-txt"
+  ],
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "smoke": "npm run build && tsx scripts/smoke-stdio.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "chrome-launcher": "1.2.3",
+    "fast-xml-parser": "5.12.1",
+    "google-auth-library": "11.4.0",
+    "lighthouse": "13.8.0",
+    "node-html-parser": "9.0.17",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
