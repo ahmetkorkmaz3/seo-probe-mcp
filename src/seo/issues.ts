@@ -40,6 +40,23 @@ function sameUrl(a: string, b: string): boolean {
   }
 }
 
+/** Turns indexability reasons into issues. A `status_<code>` reason becomes an error. */
+export function reasonIssues(reasons: string[]): Issue[] {
+  const issues: Issue[] = [];
+  for (const reason of reasons) {
+    const known = REASON_ISSUES[reason];
+    if (known) issues.push({ code: reason, ...known });
+    else if (reason.startsWith('status_')) {
+      issues.push({
+        code: reason,
+        severity: 'error',
+        message: `The final response has the status ${reason.slice('status_'.length)}.`,
+      });
+    }
+  }
+  return issues;
+}
+
 /** Lists the faults of one page. When the status is not 200, only the status is an issue. */
 export function pageIssues(signals: PageSignals, ctx: IssueContext): Issue[] {
   const issues: Issue[] = [];
