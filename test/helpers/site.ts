@@ -38,7 +38,11 @@ export async function startSite(routes: Record<string, Route>): Promise<Site> {
         headers: req.headers,
         body: Buffer.concat(chunks).toString('utf8'),
       });
-      const route = routes[full] ?? routes[path];
+      const route = Object.prototype.hasOwnProperty.call(routes, full)
+        ? routes[full]
+        : Object.prototype.hasOwnProperty.call(routes, path)
+          ? routes[path]
+          : undefined;
       if (!route) {
         res.writeHead(404, { 'content-type': 'text/plain' });
         res.end('not found');
