@@ -47,7 +47,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "chrome-launcher": "1.2.3",
     "fast-xml-parser": "5.12.1",
     "google-auth-library": "11.4.0",
