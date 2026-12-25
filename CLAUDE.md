@@ -36,16 +36,16 @@ Pin exact versions in `package.json` (no `^` and no `~`). Examine the registry b
 | Package | Version |
 | --- | --- |
 | Node.js | `>=22.19` in engines, 22.19 and 26 in CI |
-| `@modelcontextprotocol/server` | 2.5.0 (SDK v2, not `@modelcontextprotocol/sdk` v1) |
+| `@modelcontextprotocol/server` | 2.6.0 (SDK v2, not `@modelcontextprotocol/sdk` v1) |
 | `zod` | 4.6.7 |
 | `htmlparser2` | 12.0.0 (only its `Tokenizer`) |
 | `fast-xml-parser` | 5.12.1 |
-| `google-auth-library` | 11.4.0 |
-| `lighthouse` | 13.8.0 |
+| `google-auth-library` | 11.4.1 |
+| `lighthouse` | 13.9.1 |
 | `chrome-launcher` | 1.2.3 |
-| `typescript` | 7.0.2 |
+| `typescript` | 7.1.2 |
 | `vitest` | 5.1.2 |
-| `@biomejs/biome` | 2.6.10 |
+| `@biomejs/biome` | 2.6.11 |
 
 SDK v2 usage:
 
